@@ -1,10 +1,11 @@
 import React, { useEffect, useState } from 'react';
-import { Save } from 'lucide-react';
+import { Copy, ImagePlus, RotateCcw, Save } from 'lucide-react';
 import {
   loadExperienceBundle,
   publishAllTexts,
   saveSettings,
   saveTextDraft,
+  uploadSocialPreviewImage,
 } from '../../lib/repository';
 import type { ExperienceSettings } from '../../types/cms';
 
@@ -12,11 +13,19 @@ interface SettingsManagerProps {
   onNotify: (msg: string, type?: 'success' | 'error') => void;
 }
 
+const DEFAULT_OG_IMAGE = 'https://mila79.vercel.app/og-image.png';
+
 export const SettingsManager: React.FC<SettingsManagerProps> = ({ onNotify }) => {
   const [settings, setSettings] = useState<ExperienceSettings | null>(null);
   const [loading1, setLoading1] = useState('');
   const [loading2, setLoading2] = useState('');
   const [loading3, setLoading3] = useState('');
+  const [socialTitle, setSocialTitle] = useState('Mark & Milly — Stepping into 2027');
+  const [socialDescription, setSocialDescription] = useState(
+    'Before the year begins... step into a private 3D New Year gallery crafted just for you.'
+  );
+  const [socialImageUrl, setSocialImageUrl] = useState(DEFAULT_OG_IMAGE);
+  const [uploadingOg, setUploadingOg] = useState(false);
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
@@ -25,6 +34,12 @@ export const SettingsManager: React.FC<SettingsManagerProps> = ({ onNotify }) =>
       setLoading1(b.texts['ui.loading_1'] || '');
       setLoading2(b.texts['ui.loading_2'] || '');
       setLoading3(b.texts['ui.loading_3'] || '');
+      setSocialTitle(b.texts['social.title'] || 'Mark & Milly — Stepping into 2027');
+      setSocialDescription(
+        b.texts['social.description'] ||
+          'Before the year begins... step into a private 3D New Year gallery crafted just for you.'
+      );
+      setSocialImageUrl(b.texts['social.image_url'] || DEFAULT_OG_IMAGE);
     });
   }, []);
 
@@ -36,12 +51,30 @@ export const SettingsManager: React.FC<SettingsManagerProps> = ({ onNotify }) =>
       await saveTextDraft('ui.loading_1', loading1);
       await saveTextDraft('ui.loading_2', loading2);
       await saveTextDraft('ui.loading_3', loading3);
+      await saveTextDraft('social.title', socialTitle);
+      await saveTextDraft('social.description', socialDescription);
+      await saveTextDraft('social.image_url', socialImageUrl);
       await publishAllTexts();
-      onNotify('Experience settings saved and published!', 'success');
+      onNotify('Experience & social preview settings saved and published!', 'success');
     } catch (err) {
       onNotify(err instanceof Error ? err.message : 'Failed to save settings.', 'error');
     } finally {
       setSaving(false);
+    }
+  };
+
+  const handleUploadSocialImage = async (file: File | undefined) => {
+    if (!file) return;
+    setUploadingOg(true);
+    try {
+      const url = await uploadSocialPreviewImage(file);
+      setSocialImageUrl(url);
+      await publishAllTexts();
+      onNotify('Social preview image uploaded & published!', 'success');
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : 'Upload failed.', 'error');
+    } finally {
+      setUploadingOg(false);
     }
   };
 
@@ -146,6 +179,97 @@ export const SettingsManager: React.FC<SettingsManagerProps> = ({ onNotify }) =>
               </label>
             );
           })}
+        </div>
+      </div>
+
+      <div className="space-y-4 rounded-2xl border border-gold-400/25 bg-burgundy-900/75 p-5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h3 className="font-display text-2xl text-cream-100">Social Media Link Preview</h3>
+            <p className="text-xs text-cream-200/70">
+              Customize the image &amp; text shown when sharing your link on WhatsApp, Instagram, or Telegram.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => {
+              const url = `${window.location.origin}/api/share`;
+              void navigator.clipboard?.writeText(url);
+              onNotify('Dynamic share link copied!', 'success');
+            }}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-gold-400/35 px-3 py-1.5 text-xs font-medium text-gold-200 hover:bg-burgundy-800"
+          >
+            <Copy className="h-3.5 w-3.5" />
+            <span>Copy Dynamic Share Link</span>
+          </button>
+        </div>
+
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+          <div className="space-y-3">
+            <div>
+              <label className="mb-1 block text-xs uppercase tracking-wider text-gold-200/85">
+                Link Preview Title
+              </label>
+              <input
+                type="text"
+                value={socialTitle}
+                onChange={(e) => setSocialTitle(e.target.value)}
+                className="w-full rounded-xl border border-gold-400/25 bg-burgundy-950/80 px-3.5 py-2.5 text-sm text-cream-100"
+              />
+            </div>
+            <div>
+              <label className="mb-1 block text-xs uppercase tracking-wider text-gold-200/85">
+                Link Preview Description
+              </label>
+              <textarea
+                rows={2}
+                value={socialDescription}
+                onChange={(e) => setSocialDescription(e.target.value)}
+                className="w-full rounded-xl border border-gold-400/25 bg-burgundy-950/80 px-3.5 py-2.5 text-sm text-cream-100"
+              />
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-gold-400/20 px-3.5 py-2 text-xs font-medium text-gold-200 hover:bg-gold-400/30">
+                <ImagePlus className="h-3.5 w-3.5" />
+                <span>{uploadingOg ? 'Uploading...' : 'Upload Custom Image'}</span>
+                <input
+                  type="file"
+                  accept="image/jpeg,image/jpg,image/png,image/webp"
+                  className="hidden"
+                  disabled={uploadingOg}
+                  onChange={(e) => {
+                    void handleUploadSocialImage(e.target.files?.[0]);
+                    e.target.value = '';
+                  }}
+                />
+              </label>
+              <button
+                type="button"
+                onClick={() => setSocialImageUrl(DEFAULT_OG_IMAGE)}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-gold-400/25 px-3 py-2 text-xs text-cream-200 hover:bg-burgundy-800"
+              >
+                <RotateCcw className="h-3.5 w-3.5" /> Reset Default
+              </button>
+            </div>
+          </div>
+
+          {/* Live WhatsApp / Social card preview */}
+          <div className="overflow-hidden rounded-2xl border border-gold-400/35 bg-burgundy-950 shadow-lg">
+            <img
+              src={socialImageUrl}
+              alt="Social preview"
+              className="aspect-[1200/630] w-full object-cover"
+            />
+            <div className="space-y-1 p-3.5">
+              <p className="text-[10px] uppercase tracking-wider text-gold-300/75">
+                {window.location.host}
+              </p>
+              <p className="font-display text-lg font-semibold leading-snug text-cream-50">
+                {socialTitle}
+              </p>
+              <p className="line-clamp-2 text-xs text-cream-200/75">{socialDescription}</p>
+            </div>
+          </div>
         </div>
       </div>
 

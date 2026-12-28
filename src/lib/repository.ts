@@ -313,10 +313,29 @@ export async function saveSettings(patch: Partial<ExperienceSettings>): Promise<
 // -----------------------------------------------------------------------------
 // TEXT MANAGEMENT (DRAFT & PUBLISH)
 // -----------------------------------------------------------------------------
+// Save or upsert a text entry (creates the row cleanly if newly introduced!)
 export async function saveTextDraft(key: string, draftValue: string): Promise<void> {
   const now = new Date().toISOString();
   const sb = getSupabase();
   if (sb) {
+    const def = DEFAULT_TEXT_ENTRIES.find((d) => d.key === key);
+    if (def) {
+      const { error } = await sb.from('text_entries').upsert({
+        key,
+        section: def.section,
+        label: def.label,
+        description: def.description,
+        published_value: def.published_value,
+        draft_value: draftValue,
+        default_value: def.default_value,
+        is_multiline: def.is_multiline,
+        is_published: true,
+        display_order: def.display_order,
+        updated_at: now,
+      });
+      if (error) throw new Error(error.message);
+      return;
+    }
     const { error } = await sb
       .from('text_entries')
       .update({ draft_value: draftValue, updated_at: now })
@@ -332,6 +351,27 @@ export async function saveTextDraft(key: string, draftValue: string): Promise<vo
     state.settings.updated_at = now;
     await saveLocalState(state);
   }
+}
+
+export async function uploadSocialPreviewImage(file: File): Promise<string> {
+  const opt = await optimizeGalleryImage(file);
+  const sb = getSupabase();
+  if (sb) {
+    const path = `social/og_${Date.now()}.${opt.extension}`;
+    const up = await sb.storage
+      .from('gallery')
+      .upload(path, opt.fullBlob, { contentType: opt.mimeType, upsert: true });
+    if (up.error) throw new Error(up.error.message);
+    const url = sb.storage.from('gallery').getPublicUrl(path).data.publicUrl;
+    await saveTextDraft('social.image_url', url);
+    broadcastCmsUpdate();
+    return url;
+  }
+  const key = 'local:social:og';
+  const url = await putLocalBlob(key, opt.fullBlob);
+  await saveTextDraft('social.image_url', url);
+  broadcastCmsUpdate();
+  return url;
 }
 
 export async function publishAllTexts(entries?: TextEntry[]): Promise<void> {

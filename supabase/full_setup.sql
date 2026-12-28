@@ -406,7 +406,10 @@ values
   ('ui.replay_button', 'interface', 'Replay Button', 'Restart experience from beginning', 'Replay from beginning', 'Replay from beginning', 'Replay from beginning', false, 86),
   ('ui.music_on', 'interface', 'Music Playing Label', 'Audio pill tooltip/aria label when unmuted', 'Sound on', 'Sound on', 'Sound on', false, 87),
   ('ui.music_off', 'interface', 'Music Muted Label', 'Audio pill tooltip/aria label when muted', 'Sound muted', 'Sound muted', 'Sound muted', false, 88),
-  ('ui.error_asset', 'interface', 'Asset Error Message', 'Graceful fallback message if media fails to load', 'Some assets took a moment to load. Please tap to continue.', 'Some assets took a moment to load. Please tap to continue.', 'Some assets took a moment to load. Please tap to continue.', false, 89)
+  ('ui.error_asset', 'interface', 'Asset Error Message', 'Graceful fallback message if media fails to load', 'Some assets took a moment to load. Please tap to continue.', 'Some assets took a moment to load. Please tap to continue.', 'Some assets took a moment to load. Please tap to continue.', false, 89),
+  ('social.title', 'interface', 'Social Link Title', 'Headline shown when sharing the link on WhatsApp / Instagram', 'Mark & Milly — Stepping into 2027', 'Mark & Milly — Stepping into 2027', 'Mark & Milly — Stepping into 2027', false, 90),
+  ('social.description', 'interface', 'Social Link Description', 'Short description shown under the link preview image', 'Before the year begins... step into a private 3D New Year gallery crafted just for you.', 'Before the year begins... step into a private 3D New Year gallery crafted just for you.', 'Before the year begins... step into a private 3D New Year gallery crafted just for you.', true, 91),
+  ('social.image_url', 'interface', 'Social Link Image URL', 'Preview image URL shown in WhatsApp / social cards (1200x630 recommended)', 'https://mila79.vercel.app/og-image.png', 'https://mila79.vercel.app/og-image.png', 'https://mila79.vercel.app/og-image.png', false, 92)
 on conflict (key) do nothing;
 
 insert into public.letters (title, intro_text, body_html, signature, is_published, is_active, display_order)

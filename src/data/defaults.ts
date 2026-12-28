@@ -127,6 +127,9 @@ export const DEFAULT_TEXT_ENTRIES: TextEntry[] = [
   makeText('ui.music_on', 'interface', 'Music Playing Label', 'Sound on', 'Audio control label when unmuted', 87),
   makeText('ui.music_off', 'interface', 'Music Muted Label', 'Sound muted', 'Audio control label when muted', 88),
   makeText('ui.error_asset', 'interface', 'Asset Error Message', 'Some assets took a moment to load. Please tap to continue.', 'Graceful fallback message if media fails to load', 89),
+  makeText('social.title', 'interface', 'Social Link Title', 'Mark & Milly — Stepping into 2027', 'Headline shown when sharing the link on WhatsApp / Instagram', 90),
+  makeText('social.description', 'interface', 'Social Link Description', 'Before the year begins... step into a private 3D New Year gallery crafted just for you.', 'Short description shown under the link preview image', 91, true),
+  makeText('social.image_url', 'interface', 'Social Link Image URL', 'https://mila79.vercel.app/og-image.png', 'Preview image URL shown in WhatsApp / social cards (1200×630 recommended)', 92),
 ];
 
 export const DEFAULT_LETTERS: Letter[] = [
