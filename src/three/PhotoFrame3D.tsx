@@ -55,8 +55,8 @@ function createPlaceholderTexture(label: string, slotNumber?: number): THREE.Can
   return tex;
 }
 
-// Radiant royal-gold veiled canvas for locked Secret Memory #16
-function createSecretLockedTexture(): THREE.CanvasTexture {
+// Radiant royal-gold veiled canvas for the locked final secret frame in the aisle
+function createSecretLockedTexture(slotNumber?: number): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
   canvas.width = 512;
   canvas.height = 640;
@@ -105,7 +105,7 @@ function createSecretLockedTexture(): THREE.CanvasTexture {
   ctx.fillStyle = '#fae59e';
   ctx.textAlign = 'center';
   ctx.font = 'bold 26px Georgia, serif';
-  ctx.fillText('MEMORY #16', 256, 150);
+  ctx.fillText(`MEMORY #${slotNumber ?? 24}`, 256, 150);
 
   ctx.fillStyle = '#fff1c9';
   ctx.font = 'italic 28px Georgia, serif';
@@ -141,7 +141,9 @@ export const PhotoFrame3D: React.FC<PhotoFrame3DProps> = ({
 
   const placeholder = useMemo(
     () =>
-      isLocked ? createSecretLockedTexture() : createPlaceholderTexture(fallbackLabel, slotNumber),
+      isLocked
+        ? createSecretLockedTexture(slotNumber)
+        : createPlaceholderTexture(fallbackLabel, slotNumber),
     [isLocked, fallbackLabel, slotNumber]
   );
 

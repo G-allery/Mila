@@ -6,14 +6,17 @@ import { isVideoMediaUrl } from '../lib/imageOptimize';
 import { PhotoFrame3D } from './PhotoFrame3D';
 import { TogetherClock3D } from './TogetherClock3D';
 
-export const HALL_WIDTH = 8.4;
-export const HALL_HEIGHT = 5.8;
-export const PHOTO_SPACING = 4.9;
+export const HALL_WIDTH = 9.4;
+export const HALL_HEIGHT = 6.0;
+export const PHOTO_SPACING = 5.1;
 export const GALLERY_START_Z = 6.5;
-export const MIN_PICTURE_FRAMES = 16;
-export const SECRET_FRAME_INDEX = 15; // Memory #16 (0-indexed)
+export const MIN_PICTURE_FRAMES = 24;
 export const SECRET_FRAME_PIN = '7924';
 export const SECRET_FRAME_HINT = 'when it all began';
+
+export function getSecretFrameIndex(photoCount: number): number {
+  return Math.max(MIN_PICTURE_FRAMES, photoCount) - 1;
+}
 
 export const ROOM_WIDTH = 9.4;
 export const ROOM_DEPTH = 10.6;
@@ -62,15 +65,16 @@ export interface GalleryFrameSlot {
 
 export function buildFrameSlots(photos: GalleryPhoto[], fallbackTitle: string): GalleryFrameSlot[] {
   const total = Math.max(MIN_PICTURE_FRAMES, photos.length);
+  const secretIdx = total - 1; // Always the LAST frame in the aisle!
   return Array.from({ length: total }, (_, idx) => {
     const p = photos[idx];
-    const isSecret = idx === SECRET_FRAME_INDEX;
+    const isSecret = idx === secretIdx;
     const isVid = p ? isVideoMediaUrl(p.image_url, p.media_type, p.image_path) : false;
     return {
       key: p ? p.id : `slot-${idx + 1}`,
       url: p?.image_url,
       mediaType: isVid ? 'video' : 'image',
-      title: p?.title || (isSecret ? 'Secret Memory #16' : `${fallbackTitle} #${idx + 1}`),
+      title: p?.title || (isSecret ? `Secret Memory #${idx + 1}` : `${fallbackTitle} #${idx + 1}`),
       caption:
         p?.caption ||
         (isSecret

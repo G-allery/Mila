@@ -732,7 +732,7 @@ const SceneDirector: React.FC<DirectorProps> = ({
       <color attach="background" args={[isFinale ? '#090c1a' : '#21060f']} />
       <fog
         attach="fog"
-        args={[isFinale ? '#7a434a' : '#260812', isFinale ? 18 : 18, isFinale ? 88 : 68]}
+        args={[isFinale ? '#7a434a' : '#260812', isFinale ? 18 : 22, isFinale ? 88 : 96]}
       />
 
       {!isFinale && (

@@ -3,6 +3,7 @@ import { Delete, Lock, Unlock, X } from 'lucide-react';
 
 interface PinVaultModalProps {
   open: boolean;
+  frameNumber: number;
   hint: string;
   correctPin: string;
   onUnlock: () => void;
@@ -11,6 +12,7 @@ interface PinVaultModalProps {
 
 export const PinVaultModal: React.FC<PinVaultModalProps> = ({
   open,
+  frameNumber,
   hint,
   correctPin,
   onUnlock,
@@ -118,7 +120,7 @@ export const PinVaultModal: React.FC<PinVaultModalProps> = ({
           </div>
 
           <h3 className="mt-2 font-display text-xl font-semibold leading-tight gold-text sm:text-2xl">
-            Memory #16
+            Memory #{frameNumber}
           </h3>
           <p className="mt-0.5 text-[10px] font-medium uppercase tracking-[0.18em] text-gold-200/80 sm:text-[11px]">
             Hint: &ldquo;{hint}&rdquo;

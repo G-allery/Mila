@@ -13,9 +13,9 @@ import { SceneHUD } from '../components/SceneHUD';
 import { WalkControls, type WalkInput } from '../components/WalkControls';
 import { PinVaultModal } from '../components/PinVaultModal';
 import {
+  getSecretFrameIndex,
   MIN_PICTURE_FRAMES,
   SECRET_FRAME_HINT,
-  SECRET_FRAME_INDEX,
   SECRET_FRAME_PIN,
   type GalleryFrameSlot,
 } from '../three/GalleryEnvironment';
@@ -462,16 +462,17 @@ export const PublicExperience: React.FC<PublicExperienceProps> = ({ draftPreview
         />
       )}
 
-      {/* Secret Memory #16 4-Digit PIN Vault (Hint: "when it all began", PIN: 7924) */}
+      {/* Secret Final Memory 4-Digit PIN Vault (Hint: "when it all began", PIN: 7924) */}
       <PinVaultModal
         open={showPinVault}
+        frameNumber={getSecretFrameIndex(bundle?.photos.length ?? 0) + 1}
         hint={SECRET_FRAME_HINT}
         correctPin={SECRET_FRAME_PIN}
         onUnlock={() => {
           audioEngine.playSfx('yes_celebration');
           setSecretUnlocked(true);
           setShowPinVault(false);
-          setFocusedFrameIndex(SECRET_FRAME_INDEX);
+          setFocusedFrameIndex(getSecretFrameIndex(bundle?.photos.length ?? 0));
         }}
         onClose={() => setShowPinVault(false)}
       />
@@ -495,7 +496,8 @@ export const PublicExperience: React.FC<PublicExperienceProps> = ({ draftPreview
           onPrevPhoto={() => {
             if (focusedFrameIndex !== null) {
               const target = (focusedFrameIndex - 1 + totalFrameSlots) % totalFrameSlots;
-              if (target === SECRET_FRAME_INDEX && !secretUnlocked) {
+              const secretIdx = getSecretFrameIndex(bundle.photos.length);
+              if (target === secretIdx && !secretUnlocked) {
                 setShowPinVault(true);
               } else {
                 setFocusedFrameIndex(target);
@@ -505,7 +507,8 @@ export const PublicExperience: React.FC<PublicExperienceProps> = ({ draftPreview
           onNextPhoto={() => {
             if (focusedFrameIndex !== null) {
               const target = (focusedFrameIndex + 1) % totalFrameSlots;
-              if (target === SECRET_FRAME_INDEX && !secretUnlocked) {
+              const secretIdx = getSecretFrameIndex(bundle.photos.length);
+              if (target === secretIdx && !secretUnlocked) {
                 setShowPinVault(true);
               } else {
                 setFocusedFrameIndex(target);
