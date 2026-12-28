@@ -398,8 +398,8 @@ export const PublicExperience: React.FC<PublicExperienceProps> = ({ draftPreview
         </CanvasErrorBoundary>
       )}
 
-      {/* Subtle corner controls positioned away from important 3D focal points */}
-      {bundle && scene !== 'opening' && (
+      {/* Subtle corner controls positioned away from important 3D focal points (hidden in opening & final cinema ending!) */}
+      {bundle && scene !== 'opening' && scene !== 'final' && (
         <div className="pointer-events-none fixed inset-x-0 top-0 z-30 flex items-center justify-between safe-area-pad">
           <div className="flex items-center gap-2">
             <AudioControl
@@ -420,8 +420,7 @@ export const PublicExperience: React.FC<PublicExperienceProps> = ({ draftPreview
           {bundle.settings.skip_enabled &&
             scene !== 'pink_carpet' &&
             scene !== 'yes' &&
-            scene !== 'letter' &&
-            scene !== 'final' && (
+            scene !== 'letter' && (
               <button
                 type="button"
                 onClick={handleAdvanceScene}
