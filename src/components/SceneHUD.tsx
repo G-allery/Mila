@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { ChevronLeft, ChevronRight, RotateCcw, Sparkles, X } from 'lucide-react';
 import type { ExperienceBundle, GalleryPhoto, SceneId } from '../types/cms';
 import { SECRET_FRAME_INDEX, type GalleryFrameSlot } from '../three/GalleryEnvironment';
+import { FINALE_TIMELINE } from '../three/SunsetFinaleScene';
 import { CatCharacter2D, type CatMood } from '../three/CatCharacter2D';
 
 interface SceneHUDProps {
@@ -14,6 +15,7 @@ interface SceneHUDProps {
   focusedFrame: GalleryFrameSlot | null;
   totalFrameSlots: number;
   secretUnlocked: boolean;
+  finaleTime: number;
   noCount: number;
   onStartExperience: () => void;
   onAdvanceScene: () => void;
@@ -35,6 +37,7 @@ export const SceneHUD: React.FC<SceneHUDProps> = ({
   focusedFrame,
   totalFrameSlots,
   secretUnlocked,
+  finaleTime,
   noCount,
   onStartExperience,
   onAdvanceScene,
@@ -481,35 +484,43 @@ export const SceneHUD: React.FC<SceneHUDProps> = ({
     );
   }
 
-  // SCENE 7 — FINAL FIREWORKS & SIDE HUG
-  // Carefully framed for phone landscape: compact top headline clears the golden "2027",
-  // and closing line + Replay sit neatly in the bottom corners clear of Mark & Milly!
-  return (
-    <div className="pointer-events-none fixed inset-0 z-20 flex flex-col justify-between px-4 py-2.5 safe-area-pad sm:px-7 sm:py-5">
-      <div className="animate-spring-pop mx-auto max-w-xl text-center pt-7 sm:pt-1">
-        <h2 className="font-display text-xl font-semibold leading-tight tracking-wide gold-text drop-shadow-[0_4px_18px_rgba(0,0,0,0.9)] sm:text-4xl">
-          {t['final.greeting']}
-        </h2>
-        <p className="mt-0.5 font-display text-xs italic text-cream-100/90 drop-shadow-[0_2px_10px_rgba(0,0,0,0.95)] sm:mt-1 sm:text-xl">
-          {t['final.secondary_message']}
-        </p>
-      </div>
+  // SCENE 7 — CINEMATIC ENDING: Sunset -> Starry Night -> Shooting Star -> Crane Pullback -> Fade to Black
+  const clamp01 = (v: number) => Math.max(0, Math.min(1, v));
+  const blackOpacity = clamp01(
+    (finaleTime - FINALE_TIMELINE.FADE_BLACK_START) /
+      (FINALE_TIMELINE.FADE_BLACK_END - FINALE_TIMELINE.FADE_BLACK_START)
+  );
+  const quoteIn = clamp01((finaleTime - FINALE_TIMELINE.QUOTE_IN) / 2.1);
+  const quoteOut = 1 - clamp01((finaleTime - FINALE_TIMELINE.QUOTE_OUT) / 2.2);
+  const quoteOpacity = quoteIn * quoteOut;
+  const replayVisible = finaleTime >= FINALE_TIMELINE.END - 0.8;
+  const finalQuote =
+    t['final.quote'] || "Out of all the places in the universe, I'm glad our paths crossed.";
 
-      <div className="flex flex-wrap items-end justify-between gap-2 pb-1">
-        {t['final.closing_message'] ? (
-          <p className="max-w-[55%] text-left text-[10px] leading-snug tracking-wide text-gold-200/85 drop-shadow-[0_2px_8px_rgba(0,0,0,0.95)] sm:max-w-md sm:text-xs">
-            {t['final.closing_message']}
-          </p>
-        ) : (
-          <span />
-        )}
-        {bundle.settings.replay_enabled && (
+  return (
+    <div className="pointer-events-none fixed inset-0 z-20">
+      {/* Seamless cinematic fade to black over the closing wide shot */}
+      <div
+        className="fixed inset-0 bg-black transition-opacity duration-300"
+        style={{ opacity: blackOpacity }}
+      />
+
+      {/* Centered minimal romantic quote faded in smoothly, held calmly, then faded out */}
+      <div className="fixed inset-0 flex flex-col items-center justify-center px-8 text-center">
+        <p
+          className="max-w-2xl font-display text-2xl font-normal italic leading-relaxed tracking-wide text-cream-50 transition-opacity duration-500 sm:text-4xl"
+          style={{ opacity: quoteOpacity }}
+        >
+          {finalQuote}
+        </p>
+
+        {replayVisible && bundle.settings.replay_enabled && (
           <button
             type="button"
             onClick={onReplayExperience}
-            className="pointer-events-auto inline-flex items-center gap-1.5 rounded-full border border-gold-400/45 bg-burgundy-950/70 px-3.5 py-1.5 text-[10px] font-medium tracking-wider text-gold-200 backdrop-blur-md transition hover:border-gold-300 hover:bg-burgundy-900/85 active:scale-95 sm:px-4 sm:py-2 sm:text-xs"
+            className="animate-spring-pop pointer-events-auto mt-8 inline-flex items-center gap-2 rounded-full border border-cream-200/25 bg-white/5 px-5 py-2 text-xs font-medium tracking-[0.2em] uppercase text-cream-200/80 transition hover:border-gold-300/60 hover:text-gold-200 active:scale-95"
           >
-            <RotateCcw className="h-3 w-3 sm:h-3.5 sm:w-3.5" />
+            <RotateCcw className="h-3.5 w-3.5" />
             <span>{t['ui.replay_button']}</span>
           </button>
         )}

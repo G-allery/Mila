@@ -293,17 +293,27 @@ class ExperienceAudioEngine {
     this.emit();
   }
 
-  public fadeOutAll() {
+  public fadeOutAll(customDurationMs?: number) {
     this.transitionToken++;
     this.activeTrackUrl = null;
     this.startingTrackUrl = null;
     this.isPlaying = false;
+    const dur = customDurationMs ?? this.fadeOutMs;
     for (const el of [this.deckA, this.deckB]) {
-      this.fadeTo(el, 0, this.fadeOutMs, () => {
+      this.fadeTo(el, 0, dur, () => {
         el.pause();
       });
     }
     this.emit();
+  }
+
+  // Smoothly swells music up to its emotional peak during the shooting star & crane pullback
+  public swellToPeak(multiplier = 1.18, durationMs = 3400) {
+    if (this.muted || !this.musicEnabled || !this.isPlaying) return;
+    const cur = this.getDeck(this.activeDeck);
+    if (!cur.paused) {
+      this.fadeTo(cur, Math.min(1, this.masterVolume * multiplier), durationMs);
+    }
   }
 
   public stopAll() {

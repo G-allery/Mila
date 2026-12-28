@@ -81,8 +81,11 @@ export const PublicExperience: React.FC<PublicExperienceProps> = ({ draftPreview
   const [replayNonce, setReplayNonce] = useState(0);
   const [secretUnlocked, setSecretUnlocked] = useState(false);
   const [showPinVault, setShowPinVault] = useState(false);
+  const [finaleTime, setFinaleTime] = useState(0);
   const [noCount, setNoCount] = useState(0);
   const walkInputRef = useRef<WalkInput>({ x: 0, y: 0 });
+  const finaleAudioPeakFiredRef = useRef(false);
+  const finaleAudioFadeFiredRef = useRef(false);
 
   const timersRef = useRef<number[]>([]);
 
@@ -191,6 +194,11 @@ export const PublicExperience: React.FC<PublicExperienceProps> = ({ draftPreview
   // Sync audio when scene transitions
   useEffect(() => {
     if (!bundle) return;
+    if (scene === 'final') {
+      setFinaleTime(0);
+      finaleAudioPeakFiredRef.current = false;
+      finaleAudioFadeFiredRef.current = false;
+    }
     if (scene !== 'opening') {
       void audioEngine.syncSceneAudio(bundle, scene);
     }
@@ -265,6 +273,9 @@ export const PublicExperience: React.FC<PublicExperienceProps> = ({ draftPreview
     setGalleryProgress(0);
     setSecretUnlocked(false);
     setShowPinVault(false);
+    setFinaleTime(0);
+    finaleAudioPeakFiredRef.current = false;
+    finaleAudioFadeFiredRef.current = false;
     walkInputRef.current.x = 0;
     walkInputRef.current.y = 0;
     setReplayNonce((n) => n + 1);
@@ -304,7 +315,19 @@ export const PublicExperience: React.FC<PublicExperienceProps> = ({ draftPreview
           window.setTimeout(() => setScene('pink_carpet'), 450)
         );
       },
-      onFireworkBurst: () => audioEngine.playSfx('fireworks'),
+      onFinaleTimeUpdate: (t: number) => {
+        setFinaleTime(t);
+        // Synchronize emotional music peak with the shooting star & crane pullback
+        if (t >= 18.8 && !finaleAudioPeakFiredRef.current) {
+          finaleAudioPeakFiredRef.current = true;
+          audioEngine.swellToPeak(1.22, 3200);
+        }
+        // Smoothly fade music out over the final black quote fade-out
+        if (t >= 31.5 && !finaleAudioFadeFiredRef.current) {
+          finaleAudioFadeFiredRef.current = true;
+          audioEngine.fadeOutAll(5200);
+        }
+      },
       onModelProgress: (who: 'mark' | 'milly', pct: number) =>
         setModelProgress((prev) => ({ ...prev, [who]: Math.max(prev[who], pct) })),
       onModelLoaded: (who: 'mark' | 'milly') => {
@@ -466,6 +489,7 @@ export const PublicExperience: React.FC<PublicExperienceProps> = ({ draftPreview
           focusedFrame={focusedFrame}
           totalFrameSlots={totalFrameSlots}
           secretUnlocked={secretUnlocked}
+          finaleTime={finaleTime}
           noCount={noCount}
           onStartExperience={handleStartExperience}
           onAdvanceScene={handleAdvanceScene}

@@ -112,7 +112,8 @@ export const DEFAULT_TEXT_ENTRIES: TextEntry[] = [
   makeText('letter.replay_button', 'letter', 'Replay Letter Button', 'Replay letter', 'Replays the letter reveal animation', 64),
 
   // Final Scene
-  makeText('final.greeting', 'final', 'New Year Greeting', 'Happy New Year 2027 ❤️', 'Main headline over the golden fireworks', 70),
+  makeText('final.quote', 'final', 'Final Ending Sentence', 'Out of all the places in the universe, I\'m glad our paths crossed.', 'Centered minimal sentence faded in over black at the end of the movie', 69, true),
+  makeText('final.greeting', 'final', 'New Year Greeting', 'Happy New Year 2027 ❤️', 'Optional headline (legacy)', 70),
   makeText('final.secondary_message', 'final', 'Secondary Message', "Here's to another year of memories, moments and us.", 'Emotional line beneath the greeting', 71),
   makeText('final.closing_message', 'final', 'Closing Message', 'Forever grateful to step into every tomorrow beside you.', 'Subtle sign-off message', 72),
 

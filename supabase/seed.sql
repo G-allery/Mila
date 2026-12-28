@@ -72,7 +72,8 @@ values
   ('letter.replay_button', 'letter', 'Replay Letter Button', 'Replays the letter reveal animation', 'Replay letter', 'Replay letter', 'Replay letter', false, 64),
 
   -- Final Scene
-  ('final.greeting', 'final', 'New Year Greeting', 'Main headline over the golden fireworks', 'Happy New Year 2027 ❤️', 'Happy New Year 2027 ❤️', 'Happy New Year 2027 ❤️', false, 70),
+  ('final.quote', 'final', 'Final Ending Sentence', 'Centered minimal sentence faded in over black at the end of the movie', 'Out of all the places in the universe, I''m glad our paths crossed.', 'Out of all the places in the universe, I''m glad our paths crossed.', 'Out of all the places in the universe, I''m glad our paths crossed.', true, 69),
+  ('final.greeting', 'final', 'New Year Greeting', 'Optional headline (legacy)', 'Happy New Year 2027 ❤️', 'Happy New Year 2027 ❤️', 'Happy New Year 2027 ❤️', false, 70),
   ('final.secondary_message', 'final', 'Secondary Message', 'Emotional line beneath the greeting', 'Here''s to another year of memories, moments and us.', 'Here''s to another year of memories, moments and us.', 'Here''s to another year of memories, moments and us.', false, 71),
   ('final.closing_message', 'final', 'Closing Message', 'Subtle sign-off message', 'Forever grateful to step into every tomorrow beside you.', 'Forever grateful to step into every tomorrow beside you.', 'Forever grateful to step into every tomorrow beside you.', false, 72),
 

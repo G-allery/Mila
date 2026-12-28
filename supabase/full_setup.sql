@@ -1,5 +1,5 @@
 -- =============================================================================
--- MARK & MILLY â€” 2027 INTERACTIVE 3D NEW YEAR EXPERIENCE
+-- MARK & MILLY — 2027 INTERACTIVE 3D NEW YEAR EXPERIENCE
 -- Complete Supabase PostgreSQL Schema, RLS Policies & Storage Setup
 -- =============================================================================
 
@@ -52,7 +52,7 @@ create table if not exists public.experience_settings (
   partner_a_name text not null default 'Mark',
   partner_b_name text not null default 'Milly',
   new_year_number text not null default '2027',
-  experience_title text not null default 'Mark & Milly â€” Stepping into 2027',
+  experience_title text not null default 'Mark & Milly — Stepping into 2027',
   music_enabled boolean not null default true,
   autoplay_after_interaction boolean not null default true,
   default_music_volume numeric(3,2) not null default 0.70 check (default_music_volume >= 0 and default_music_volume <= 1),
@@ -213,7 +213,7 @@ create trigger trg_sound_effects_updated
 before update on public.sound_effects
 for each row execute function public.set_updated_at();
 
------------------------------------------------------------------------
+-- -----------------------------------------------------------------------------
 -- 9. ROW LEVEL SECURITY (RLS)
 -- -----------------------------------------------------------------------------
 alter table public.admin_users enable row level security;
@@ -230,7 +230,7 @@ drop policy if exists "admin_users_select_self" on public.admin_users;
 create policy "admin_users_select_self" on public.admin_users
   for select using (auth.uid() = user_id or public.is_admin());
 
--- experience_settings: public reads -------- published row; admin full access
+-- experience_settings: public reads published row; admin full access
 drop policy if exists "settings_public_read" on public.experience_settings;
 create policy "settings_public_read" on public.experience_settings
   for select using (is_published = true or public.is_admin());
@@ -319,7 +319,7 @@ create policy "audio_admin_write" on storage.objects
 
 
 -- =============================================================================
--- MARK & MILLY â€” DEFAULT SEED DATA
+-- MARK & MILLY — DEFAULT SEED DATA
 -- Run AFTER schema.sql in Supabase SQL Editor.
 -- =============================================================================
 
@@ -365,8 +365,8 @@ values
   ('gallery.empty_caption', 'gallery', 'Empty Gallery Fallback Caption', 'Displayed only if no photos are published yet', 'Upload your favorite memories together in the admin dashboard.', 'Upload your favorite memories together in the admin dashboard.', 'Upload your favorite memories together in the admin dashboard.', false, 22),
 
   -- Pink Carpet
-  ('pink_carpet.question', 'pink_carpet', 'Main Question', 'Displayed on the grand screen at the end of the gallery', 'Do you want me in your 2027? â¤ï¸', 'Do you want me in your 2027? â¤ï¸', 'Do you want me in your 2027? â¤ï¸', false, 30),
-  ('pink_carpet.yes_button', 'pink_carpet', 'YES Button', 'Affirmative button label', 'YES â¤ï¸', 'YES â¤ï¸', 'YES â¤ï¸', false, 31),
+  ('pink_carpet.question', 'pink_carpet', 'Main Question', 'Displayed on the grand screen at the end of the gallery', 'Do you want me in your 2027? ❤️', 'Do you want me in your 2027? ❤️', 'Do you want me in your 2027? ❤️', false, 30),
+  ('pink_carpet.yes_button', 'pink_carpet', 'YES Button', 'Affirmative button label', 'YES ❤️', 'YES ❤️', 'YES ❤️', false, 31),
   ('pink_carpet.no_button', 'pink_carpet', 'NO Button', 'Playful button label', 'NO', 'NO', 'NO', false, 32),
   ('pink_carpet.no_msg_1', 'pink_carpet', 'NO Reaction 1', 'First playful prompt after clicking NO', 'Wait... are you sure?', 'Wait... are you sure?', 'Wait... are you sure?', false, 33),
   ('pink_carpet.no_msg_2', 'pink_carpet', 'NO Reaction 2', 'Second playful prompt', 'Try again.', 'Try again.', 'Try again.', false, 34),
@@ -380,9 +380,9 @@ values
   ('pink_carpet.cat_no_4', 'pink_carpet', 'Cat Reaction 4', 'Cat reaction on fourth NO', 'Press the golden one!', 'Press the golden one!', 'Press the golden one!', false, 42),
 
   -- YES Scene
-  ('yes.celebration_message', 'yes', 'Celebration Message', 'Displayed immediately after YES is tapped', 'I knew it. â¤ï¸', 'I knew it. â¤ï¸', 'I knew it. â¤ï¸', false, 50),
+  ('yes.celebration_message', 'yes', 'Celebration Message', 'Displayed immediately after YES is tapped', 'I knew it. ❤️', 'I knew it. ❤️', 'I knew it. ❤️', false, 50),
   ('yes.transition_message', 'yes', 'Transition Message', 'Displayed as camera approaches the letter', 'Then let''s make another year worth remembering.', 'Then let''s make another year worth remembering.', 'Then let''s make another year worth remembering.', false, 51),
-  ('yes.cat_celebrate', 'yes', 'Cat Celebration Message', 'Cat bubble after YES', 'Yay!! Best decision ever! ðŸŽ‰', 'Yay!! Best decision ever! ðŸŽ‰', 'Yay!! Best decision ever! ðŸŽ‰', false, 52),
+  ('yes.cat_celebrate', 'yes', 'Cat Celebration Message', 'Cat bubble after YES', 'Yay!! Best decision ever! 🎉', 'Yay!! Best decision ever! 🎉', 'Yay!! Best decision ever! 🎉', false, 52),
 
   -- Letter
   ('letter.heading', 'letter', 'Letter Heading', 'Default heading above the letter', 'To my favorite person', 'To my favorite person', 'To my favorite person', false, 60),
@@ -392,7 +392,8 @@ values
   ('letter.replay_button', 'letter', 'Replay Letter Button', 'Replays the letter reveal animation', 'Replay letter', 'Replay letter', 'Replay letter', false, 64),
 
   -- Final Scene
-  ('final.greeting', 'final', 'New Year Greeting', 'Main headline over the golden fireworks', 'Happy New Year 2027 â¤ï¸', 'Happy New Year 2027 â¤ï¸', 'Happy New Year 2027 â¤ï¸', false, 70),
+  ('final.quote', 'final', 'Final Ending Sentence', 'Centered minimal sentence faded in over black at the end of the movie', 'Out of all the places in the universe, I''m glad our paths crossed.', 'Out of all the places in the universe, I''m glad our paths crossed.', 'Out of all the places in the universe, I''m glad our paths crossed.', true, 69),
+  ('final.greeting', 'final', 'New Year Greeting', 'Optional headline (legacy)', 'Happy New Year 2027 ❤️', 'Happy New Year 2027 ❤️', 'Happy New Year 2027 ❤️', false, 70),
   ('final.secondary_message', 'final', 'Secondary Message', 'Emotional line beneath the greeting', 'Here''s to another year of memories, moments and us.', 'Here''s to another year of memories, moments and us.', 'Here''s to another year of memories, moments and us.', false, 71),
   ('final.closing_message', 'final', 'Closing Message', 'Subtle sign-off message', 'Forever grateful to step into every tomorrow beside you.', 'Forever grateful to step into every tomorrow beside you.', 'Forever grateful to step into every tomorrow beside you.', false, 72),
 
@@ -422,4 +423,3 @@ select
   true,
   0
 where not exists (select 1 from public.letters);
-

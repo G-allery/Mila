@@ -21,10 +21,10 @@ import {
 import { PinkCarpetStage } from './PinkCarpetStage';
 import {
   FallingPetals,
-  FireworksFinale,
   FloatingHearts3D,
   GoldenParticles,
 } from './CelebrationEffects';
+import { FINALE_TIMELINE, SunsetFinaleScene } from './SunsetFinaleScene';
 
 export interface SceneChoreographyCallbacks {
   onBouquetStep?: (step: 'approach' | 'kneel' | 'receive' | 'done') => void;
@@ -33,7 +33,7 @@ export interface SceneChoreographyCallbacks {
   onGalleryIntro?: (visible: boolean) => void;
   onGalleryProgress?: (pct: number) => void;
   onGalleryComplete?: () => void;
-  onFireworkBurst?: () => void;
+  onFinaleTimeUpdate?: (elapsedSeconds: number) => void;
   onModelProgress?: (who: 'mark' | 'milly', pct: number) => void;
   onModelLoaded?: (who: 'mark' | 'milly') => void;
   onModelError?: (who: 'mark' | 'milly', err: Error) => void;
@@ -123,7 +123,9 @@ const SceneDirector: React.FC<DirectorProps> = ({
   const bouquetRot = useRef(new THREE.Euler(0.15, 0, 0));
   const sceneTimerRef = useRef(0);
   const lastBouquetStepRef = useRef<string>('');
-  const finaleArrivedRef = useRef(false);
+  const finaleElapsedRef = useRef(0);
+  const finalePhaseRef = useRef<'walk' | 'pause' | 'hug'>('walk');
+  const lastFinaleEmitRef = useRef(-1);
 
   // Silky canvas-only mouse look, 1-finger touch look, 2-finger pinch zoom & scroll-wheel zoom
   useEffect(() => {
@@ -259,7 +261,9 @@ const SceneDirector: React.FC<DirectorProps> = ({
   useEffect(() => {
     sceneTimerRef.current = 0;
     lastBouquetStepRef.current = '';
-    finaleArrivedRef.current = false;
+    finaleElapsedRef.current = 0;
+    finalePhaseRef.current = 'walk';
+    lastFinaleEmitRef.current = -1;
     enteredRoomRef.current = false;
     markWaitingAtDoorRef.current = false;
     onSetFocusedFrameIndex(null);
@@ -326,12 +330,13 @@ const SceneDirector: React.FC<DirectorProps> = ({
     } else if (scene === 'final') {
       setActivePhotoIndex(-1);
       setBouquetVisible(false);
-      if (markGroupRef.current) markGroupRef.current.position.set(-0.52, 0, 0.2);
-      if (millyGroupRef.current) millyGroupRef.current.position.set(0.52, 0, 0.2);
-      markPosTarget.current.set(-0.24, 0, 2.35);
-      millyPosTarget.current.set(0.22, 0, 2.35);
-      markRotTarget.current = 0.04;
-      millyRotTarget.current = -0.04;
+      // Start the final walk together toward the cliffside sunset overlook
+      if (markGroupRef.current) markGroupRef.current.position.set(-0.56, 0, -3.2);
+      if (millyGroupRef.current) millyGroupRef.current.position.set(0.56, 0, -3.2);
+      markPosTarget.current.set(-0.46, 0, 2.35);
+      millyPosTarget.current.set(0.46, 0, 2.35);
+      markRotTarget.current = 0;
+      millyRotTarget.current = 0;
       setMarkAnim('walk');
       setMillyAnim('walk');
     }
@@ -608,17 +613,84 @@ const SceneDirector: React.FC<DirectorProps> = ({
       camLookTarget.current.set(0, 2.3, metrics.stageScreenZ);
     }
 
+    // FINAL SCENE — Continuous Cinematic Sunset-to-Starry-Night Movie Ending (NO fireworks)
     if (scene === 'final') {
       const s = sceneTimerRef.current;
-      if (s > 2.4 && !finaleArrivedRef.current) {
-        finaleArrivedRef.current = true;
-        setMarkAnim('sideHug');
-        setMillyAnim('sideHug');
+      finaleElapsedRef.current = s;
+
+      // Throttle timeline updates to React HUD (~10Hz) for ultra-smooth fade-to-black & quote
+      if (s - lastFinaleEmitRef.current > 0.1) {
+        lastFinaleEmitRef.current = s;
+        callbacks.onFinaleTimeUpdate?.(s);
       }
-      const orbit = Math.sin(t * 0.18) * 0.45;
-      // Slightly wider/higher framing so golden "2027", couple side hug, and compact mobile text never overlap!
-      camPosTarget.current.set(orbit, isMobile ? 1.52 : 1.58, isMobile ? -1.45 : -1.0);
-      camLookTarget.current.set(0, isMobile ? 2.05 : 2.15, 13.0);
+
+      if (s < FINALE_TIMELINE.WALK_END) {
+        // 1. Final walk gradually decelerating to the scenic sunset overlook
+        const p = Math.min(1, s / FINALE_TIMELINE.WALK_END);
+        // Smooth ease-out deceleration so they slow naturally to a stop
+        const eased = 1 - Math.pow(1 - p, 2.2);
+        const z = THREE.MathUtils.lerp(-3.2, 2.35, eased);
+        markPosTarget.current.set(-0.46, 0, z);
+        millyPosTarget.current.set(0.46, 0, z);
+        markRotTarget.current = 0;
+        millyRotTarget.current = 0;
+        if (p > 0.9 && finalePhaseRef.current === 'walk') {
+          finalePhaseRef.current = 'pause';
+          setMarkAnim('idle');
+          setMillyAnim('idle');
+        }
+        // Intimate low rear-side tracking camera following their final walk
+        camPosTarget.current.set(
+          THREE.MathUtils.lerp(1.35, 0.92, eased),
+          THREE.MathUtils.lerp(1.42, 1.48, eased),
+          z - 3.6
+        );
+        camLookTarget.current.set(0, 1.48, z + 5.5);
+      } else if (s < FINALE_TIMELINE.HUG_START) {
+        // Quiet beat facing the golden sunset horizon together before the hug
+        if (finalePhaseRef.current !== 'pause') {
+          finalePhaseRef.current = 'pause';
+          setMarkAnim('idle');
+          setMillyAnim('idle');
+        }
+        markPosTarget.current.set(-0.42, 0, 2.35);
+        millyPosTarget.current.set(0.42, 0, 2.35);
+        camPosTarget.current.set(0.86, 1.5, -1.15);
+        camLookTarget.current.set(0, 1.46, 7.5);
+      } else {
+        // 2. Gentle natural side hug held through sunset -> starry night -> shooting star -> crane pullback
+        if (finalePhaseRef.current !== 'hug') {
+          finalePhaseRef.current = 'hug';
+          setMarkAnim('sideHug');
+          setMillyAnim('sideHug');
+        }
+        markPosTarget.current.set(-0.24, 0, 2.35);
+        millyPosTarget.current.set(0.22, 0, 2.35);
+        markRotTarget.current = 0.03;
+        millyRotTarget.current = -0.03;
+
+        if (s < FINALE_TIMELINE.PULLBACK_START) {
+          // Subtle intimate 3/4 framing during the side hug & sunset -> starry night shift
+          const drift = Math.sin((s - FINALE_TIMELINE.HUG_START) * 0.22) * 0.35;
+          camPosTarget.current.set(0.55 + drift, 1.48, -1.05);
+          camLookTarget.current.set(0, 1.58, 9.0);
+        } else {
+          // 5. Sweeping cinematic crane pullback backward & upward revealing the vast starry landscape
+          const p = THREE.MathUtils.clamp(
+            (s - FINALE_TIMELINE.PULLBACK_START) /
+              (FINALE_TIMELINE.PULLBACK_END - FINALE_TIMELINE.PULLBACK_START),
+            0,
+            1
+          );
+          const eased = p * p * (3 - 2 * p);
+          camPosTarget.current.set(
+            THREE.MathUtils.lerp(0.65, 0.0, eased),
+            THREE.MathUtils.lerp(1.48, 5.2, eased),
+            THREE.MathUtils.lerp(-1.05, -9.8, eased)
+          );
+          camLookTarget.current.set(0, THREE.MathUtils.lerp(1.58, 2.15, eased), 14.0);
+        }
+      }
     }
 
     const moveLerp = scene === 'gallery' ? 1 - Math.exp(-dt * 12) : 1 - Math.exp(-dt * 2.8);
@@ -657,23 +729,27 @@ const SceneDirector: React.FC<DirectorProps> = ({
 
   return (
     <>
-      <color attach="background" args={['#21060f']} />
-      <fog attach="fog" args={[isFinale ? '#17040b' : '#260812', isFinale ? 18 : 18, isFinale ? 48 : 68]} />
-
-      <ambientLight intensity={isFinale ? 0.42 : 0.56} color="#ffe9cc" />
-      <hemisphereLight args={['#ffecd2', '#3a0b1a', isFinale ? 0.45 : 0.62]} />
-      <directionalLight
-        position={isFinale ? [4, 7, -4] : [3, 6.5, -2]}
-        intensity={isFinale ? 0.95 : 1.05}
-        color="#ffe6bd"
-        castShadow={!isMobile}
-        shadow-mapSize={[1024, 1024]}
+      <color attach="background" args={[isFinale ? '#090c1a' : '#21060f']} />
+      <fog
+        attach="fog"
+        args={[isFinale ? '#7a434a' : '#260812', isFinale ? 18 : 18, isFinale ? 88 : 68]}
       />
-      {isFinale && (
-        <pointLight position={[0, 2.2, 1.0]} color="#ffd59a" intensity={1.6} distance={8} />
-      )}
 
-      <Environment preset="lobby" environmentIntensity={isFinale ? 0.25 : 0.42} />
+      {!isFinale && (
+        <>
+          <ambientLight intensity={0.56} color="#ffe9cc" />
+          <hemisphereLight args={['#ffecd2', '#3a0b1a', 0.62]} />
+          <directionalLight
+            position={[3, 6.5, -2]}
+            intensity={1.05}
+            color="#ffe6bd"
+            castShadow={!isMobile}
+            shadow-mapSize={[1024, 1024]}
+          />
+          <Environment preset="lobby" environmentIntensity={0.42} />
+        </>
+      )}
+      {isFinale && <ambientLight intensity={0.28} color="#d9c6be" />}
 
       <GalleryEnvironment
         photos={photos}
@@ -718,11 +794,7 @@ const SceneDirector: React.FC<DirectorProps> = ({
       <FallingPetals active={scene === 'bouquet'} centerZ={1.95} />
       <FloatingHearts3D active={scene === 'yes'} centerZ={metrics.stageScreenZ - 3.6} />
 
-      <FireworksFinale
-        active={isFinale}
-        yearText={yearText}
-        onBurst={callbacks.onFireworkBurst}
-      />
+      <SunsetFinaleScene active={isFinale} elapsedRef={finaleElapsedRef} />
 
       <CharacterActor
         url={MARK_MODEL_URL}
@@ -781,7 +853,7 @@ export const ExperienceCanvas: React.FC<ExperienceCanvasProps> = (props) => {
       <Canvas
         shadows={!props.isMobile}
         dpr={props.isMobile ? [1, 1.5] : [1, 2]}
-        camera={{ fov: props.isMobile ? 56 : 50, near: 0.1, far: 140, position: [0, 2.2, -3.2] }}
+        camera={{ fov: props.isMobile ? 56 : 50, near: 0.1, far: 180, position: [0, 2.2, -3.2] }}
         gl={{
           antialias: !props.isMobile,
           powerPreference: 'high-performance',
