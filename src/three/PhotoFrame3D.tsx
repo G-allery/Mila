@@ -398,14 +398,17 @@ export const PhotoFrame3D: React.FC<PhotoFrame3DProps> = ({
         <meshStandardMaterial color="#b89127" roughness={0.3} metalness={0.88} />
       </mesh>
 
-      <pointLight
-        ref={spotRef}
-        position={[0, frameH / 2 + 0.25, 0.95]}
-        color={isSecret ? '#ffd872' : '#ffe2ad'}
-        intensity={isSecret ? 4.4 : 0.9}
-        distance={isSecret ? 7.5 : 5.4}
-        decay={2}
-      />
+      {/* Only activate real-time pointLight for the nearby/focused/secret frame (huge mobile FPS boost!) */}
+      {(isSecret || focused || active || hovered) && (
+        <pointLight
+          ref={spotRef}
+          position={[0, frameH / 2 + 0.25, 0.95]}
+          color={isSecret ? '#ffd872' : '#ffe2ad'}
+          intensity={isSecret ? 4.4 : 2.6}
+          distance={isSecret ? 7.5 : 5.6}
+          decay={2}
+        />
+      )}
     </group>
   );
 };

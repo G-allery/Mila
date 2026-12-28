@@ -6,11 +6,11 @@ import { isVideoMediaUrl } from '../lib/imageOptimize';
 import { PhotoFrame3D } from './PhotoFrame3D';
 import { TogetherClock3D } from './TogetherClock3D';
 
-export const HALL_WIDTH = 9.4;
-export const HALL_HEIGHT = 6.0;
-export const PHOTO_SPACING = 5.1;
+export const HALL_WIDTH = 8.4;
+export const HALL_HEIGHT = 5.8;
+export const PHOTO_SPACING = 4.9;
 export const GALLERY_START_Z = 6.5;
-export const MIN_PICTURE_FRAMES = 24;
+export const MIN_PICTURE_FRAMES = 16;
 export const SECRET_FRAME_PIN = '7924';
 export const SECRET_FRAME_HINT = 'when it all began';
 
