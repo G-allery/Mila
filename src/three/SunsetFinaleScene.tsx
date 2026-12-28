@@ -1,4 +1,4 @@
-import React, { useMemo, useRef } from 'react';
+import React, { useEffect, useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 
@@ -34,22 +34,18 @@ const SKY_FRAG = /* glsl */ `
   void main() {
     float h = clamp(vWorldDir.y, 0.0, 1.0);
 
-    // Golden-hour sunset palette
     vec3 sunsetHorizon = vec3(0.95, 0.56, 0.36);
     vec3 sunsetMid     = vec3(0.55, 0.27, 0.39);
     vec3 sunsetZenith  = vec3(0.14, 0.14, 0.30);
 
-    // Blue-hour dusk palette
     vec3 duskHorizon   = vec3(0.32, 0.18, 0.32);
     vec3 duskMid       = vec3(0.10, 0.12, 0.26);
     vec3 duskZenith    = vec3(0.04, 0.06, 0.16);
 
-    // Deep serene starry night palette
     vec3 nightHorizon  = vec3(0.07, 0.10, 0.22);
-    vec3 nightMid      = vec3(0.03, 0.04, 0.11);
-    vec3 nightZenith   = vec3(0.015, 0.02, 0.06);
+    vec3 nightMid      = vec3(0.03, 0.04, 0.12);
+    vec3 nightZenith   = vec3(0.012, 0.018, 0.06);
 
-    // Smooth 2-stage blend: sunset -> dusk -> night
     float t1 = smoothstep(0.0, 0.55, uNight);
     float t2 = smoothstep(0.45, 1.0, uNight);
 
@@ -60,27 +56,12 @@ const SKY_FRAG = /* glsl */ `
     vec3 col = mix(horizon, mid, smoothstep(0.0, 0.28, h));
     col = mix(col, zenith, smoothstep(0.22, 0.85, h));
 
-    // Soft glowing setting sun disc fading gently below the distant hills
     float sunDot = max(dot(normalize(vWorldDir), normalize(uSunDir)), 0.0);
     float sunVisibility = 1.0 - smoothstep(0.25, 0.68, uNight);
     vec3 sunGlow = vec3(1.0, 0.78, 0.48) * pow(sunDot, 16.0) * 0.55 * sunVisibility;
     vec3 sunDisc = vec3(1.0, 0.94, 0.78) * smoothstep(0.997, 0.9992, sunDot) * 1.45 * sunVisibility;
 
     gl_FragColor = vec4(col + sunGlow + sunDisc, 1.0);
-  }
-`;
-
-const METEOR_FRAG = /* glsl */ `
-  uniform float uOpacity;
-  varying vec2 vUv;
-  void main() {
-    // vUv.x: 0 = bright head, 1 = fading tail tip
-    float across = 1.0 - abs(vUv.y - 0.5) * 2.0;
-    float core = pow(max(across, 0.0), 3.4);
-    float along = pow(max(1.0 - vUv.x, 0.0), 2.1);
-    float alpha = core * along * uOpacity;
-    vec3 col = mix(vec3(0.75, 0.85, 1.0), vec3(1.0, 0.97, 0.88), pow(max(1.0 - vUv.x, 0.0), 1.4));
-    gl_FragColor = vec4(col, alpha);
   }
 `;
 
@@ -92,6 +73,36 @@ const METEOR_VERT = /* glsl */ `
   }
 `;
 
+const METEOR_FRAG = /* glsl */ `
+  uniform float uOpacity;
+  varying vec2 vUv;
+  void main() {
+    float across = 1.0 - abs(vUv.y - 0.5) * 2.0;
+    float core = pow(max(across, 0.0), 3.4);
+    float along = pow(max(1.0 - vUv.x, 0.0), 2.1);
+    float alpha = core * along * uOpacity;
+    vec3 col = mix(vec3(0.75, 0.86, 1.0), vec3(1.0, 0.98, 0.9), pow(max(1.0 - vUv.x, 0.0), 1.4));
+    gl_FragColor = vec4(col, alpha);
+  }
+`;
+
+// Crisp circular soft-glow star sprite texture (never harsh squares!)
+function createStarSprite(): THREE.CanvasTexture {
+  const c = document.createElement('canvas');
+  c.width = 64;
+  c.height = 64;
+  const ctx = c.getContext('2d')!;
+  const grad = ctx.createRadialGradient(32, 32, 0, 32, 32, 30);
+  grad.addColorStop(0.0, 'rgba(255,255,255,1.0)');
+  grad.addColorStop(0.2, 'rgba(255,252,240,0.95)');
+  grad.addColorStop(0.45, 'rgba(215,230,255,0.42)');
+  grad.addColorStop(1.0, 'rgba(180,210,255,0.0)');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, 64, 64);
+  const tex = new THREE.CanvasTexture(c);
+  return tex;
+}
+
 interface SunsetFinaleSceneProps {
   active: boolean;
   elapsedRef: React.MutableRefObject<number>;
@@ -99,7 +110,7 @@ interface SunsetFinaleSceneProps {
 
 export const SunsetFinaleScene: React.FC<SunsetFinaleSceneProps> = ({ active, elapsedRef }) => {
   const starsMatRef = useRef<THREE.PointsMaterial>(null);
-  const cityMatRef = useRef<THREE.PointsMaterial>(null);
+  const heroStarsMatRef = useRef<THREE.PointsMaterial>(null);
   const sunLightRef = useRef<THREE.DirectionalLight>(null);
   const hemiLightRef = useRef<THREE.HemisphereLight>(null);
   const rimLightRef = useRef<THREE.PointLight>(null);
@@ -107,8 +118,10 @@ export const SunsetFinaleScene: React.FC<SunsetFinaleSceneProps> = ({ active, el
   const meteorHeadRef = useRef<THREE.MeshBasicMaterial>(null);
   const meteorHaloRef = useRef<THREE.MeshBasicMaterial>(null);
 
-  const meteorUniforms = useMemo(() => ({ uOpacity: { value: 0 } }), []);
+  const starTexture = useMemo(() => createStarSprite(), []);
+  useEffect(() => () => starTexture.dispose(), [starTexture]);
 
+  const meteorUniforms = useMemo(() => ({ uOpacity: { value: 0 } }), []);
   const skyUniforms = useMemo(
     () => ({
       uNight: { value: 0 },
@@ -117,68 +130,69 @@ export const SunsetFinaleScene: React.FC<SunsetFinaleSceneProps> = ({ active, el
     []
   );
 
-  // Crisp realistic starfield kept STRICTLY in the upper sky dome (never near the ground!)
+  // Layer 1: Rich crisp starfield STRICTLY high in the sky above the mountain horizon (zero ground dots!)
   const starsGeo = useMemo(() => {
-    const count = 520;
+    const count = 620;
     const pos = new Float32Array(count * 3);
     for (let i = 0; i < count; i++) {
-      const theta = Math.random() * Math.PI * 2;
-      // Keep elevation well above the mountain horizon (16° to 86°)
-      const elev = 0.28 + Math.random() * 1.22;
-      const r = 64 + Math.random() * 14;
-      pos[i * 3] = Math.cos(elev) * Math.cos(theta) * r;
-      pos[i * 3 + 1] = Math.sin(elev) * r + 2.0;
-      pos[i * 3 + 2] = Math.cos(elev) * Math.sin(theta) * r;
+      // Spread predominantly across the forward-facing sky dome (-Z to +Z, concentrated ahead)
+      const az = (Math.random() - 0.5) * Math.PI * 1.45;
+      // Elevation strictly well above the mountain ridge (y always >= 11m!)
+      const elev = 0.22 + Math.random() * 0.92;
+      const r = 68 + Math.random() * 14;
+      pos[i * 3] = Math.sin(az) * Math.cos(elev) * r;
+      pos[i * 3 + 1] = Math.sin(elev) * r + 2.5;
+      pos[i * 3 + 2] = Math.cos(az) * Math.cos(elev) * r;
     }
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
     return g;
   }, []);
 
-  // Delicate distant valley lights nestled softly along the far horizon behind the mountain base
-  const cityGeo = useMemo(() => {
-    const count = 130;
+  // Layer 2: Brighter sparkling hero stars for luminous, breathtaking night sky
+  const heroStarsGeo = useMemo(() => {
+    const count = 95;
     const pos = new Float32Array(count * 3);
     for (let i = 0; i < count; i++) {
-      pos[i * 3] = (Math.random() - 0.5) * 92;
-      pos[i * 3 + 1] = -0.35 + Math.random() * 0.65;
-      pos[i * 3 + 2] = 36 + Math.random() * 20;
+      const az = (Math.random() - 0.5) * Math.PI * 1.2;
+      const elev = 0.24 + Math.random() * 0.72;
+      const r = 62 + Math.random() * 10;
+      pos[i * 3] = Math.sin(az) * Math.cos(elev) * r;
+      pos[i * 3 + 1] = Math.sin(elev) * r + 3.0;
+      pos[i * 3 + 2] = Math.cos(az) * Math.cos(elev) * r;
     }
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
     return g;
   }, []);
 
-  // Layered rolling mountain silhouettes overlooking the horizon
+  // Clean serene silhouetted mountain ridges (ZERO distracting dots on the hills or ground!)
   const ridges = useMemo(
     () => [
-      { z: 32, y: -2.4, sx: 68, sy: 6.2, col: '#231729' },
-      { z: 48, y: -1.8, sx: 84, sy: 9.5, col: '#1b1428' },
-      { z: 66, y: -1.2, sx: 110, sy: 12.8, col: '#131224' },
+      { z: 32, y: -2.4, sx: 68, sy: 6.2, col: '#22162a' },
+      { z: 48, y: -1.8, sx: 84, sy: 9.5, col: '#191326' },
+      { z: 66, y: -1.2, sx: 110, sy: 12.6, col: '#111022' },
     ],
     []
   );
 
-  useFrame(({ scene }) => {
+  useFrame(({ scene, clock }) => {
     if (!active) return;
     const t = elapsedRef.current;
+    const sysT = clock.elapsedTime;
 
-    // Seamless transition progress: 0 = warm golden-hour sunset, 1 = deep starry night
     const nightT = THREE.MathUtils.clamp((t - 5.5) / (FINALE_TIMELINE.SUNSET_END - 5.5), 0, 1);
     const easedNight = nightT * nightT * (3 - 2 * nightT);
 
     skyUniforms.uNight.value = easedNight;
-    // Gently dip the setting sun below the distant mountain ridge
     const sunElev = THREE.MathUtils.lerp(0.145, -0.14, easedNight);
     skyUniforms.uSunDir.value.set(0.08, sunElev, 1).normalize();
 
-    // Update scene fog color smoothly in harmony with the horizon
     if (scene.fog instanceof THREE.Fog) {
       const fogCol = new THREE.Color('#7a434a').lerp(new THREE.Color('#0c1226'), easedNight);
       scene.fog.color.copy(fogCol);
     }
 
-    // Smooth lighting shift from golden hour -> twilight -> cool moonlight
     if (sunLightRef.current) {
       const c1 = new THREE.Color('#ffbe82');
       const c2 = new THREE.Color('#8ea8d9');
@@ -197,25 +211,22 @@ export const SunsetFinaleScene: React.FC<SunsetFinaleSceneProps> = ({ active, el
       rimLightRef.current.intensity = THREE.MathUtils.lerp(0.85, 1.35, easedNight);
     }
 
-    // First stars emerge naturally as dusk deepens (crisp & visible across the upper sky)
+    // Bright, crisp stars emerging naturally overhead as sunset gives way to night
+    const starFade = THREE.MathUtils.smoothstep(nightT, 0.2, 0.85);
     if (starsMatRef.current) {
-      const starFade = THREE.MathUtils.smoothstep(nightT, 0.25, 0.88);
       starsMatRef.current.opacity = starFade * 0.96;
     }
-
-    // Subtle distant hillside lights awaken softly along the horizon after sunset
-    if (cityMatRef.current) {
-      const cityFade = THREE.MathUtils.smoothstep(nightT, 0.22, 0.82);
-      cityMatRef.current.opacity = cityFade * 0.62;
+    if (heroStarsMatRef.current) {
+      const twinkle = 0.88 + Math.sin(sysT * 2.4) * 0.12;
+      heroStarsMatRef.current.opacity = starFade * twinkle;
     }
 
-    // Single cinematic shooting star with smooth luminous tapered tail gliding above the couple
+    // Single cinematic shooting star with smooth luminous tapered tail
     if (meteorGroupRef.current && meteorHeadRef.current && meteorHaloRef.current) {
       const sStart = FINALE_TIMELINE.SHOOTING_STAR_START;
       const sEnd = FINALE_TIMELINE.SHOOTING_STAR_END;
       if (t >= sStart && t <= sEnd) {
         const p = (t - sStart) / (sEnd - sStart);
-        // Smooth ease-in-out glide with quick bright peak and gentle fade-out
         const fade = Math.sin(Math.pow(p, 0.8) * Math.PI);
         meteorGroupRef.current.visible = true;
         meteorGroupRef.current.position.set(
@@ -224,8 +235,8 @@ export const SunsetFinaleScene: React.FC<SunsetFinaleSceneProps> = ({ active, el
           34
         );
         meteorHeadRef.current.opacity = fade * 1.0;
-        meteorHaloRef.current.opacity = fade * 0.48;
-        meteorUniforms.uOpacity.value = fade * 0.92;
+        meteorHaloRef.current.opacity = fade * 0.52;
+        meteorUniforms.uOpacity.value = fade * 0.95;
       } else {
         meteorGroupRef.current.visible = false;
         meteorUniforms.uOpacity.value = 0;
@@ -237,52 +248,75 @@ export const SunsetFinaleScene: React.FC<SunsetFinaleSceneProps> = ({ active, el
 
   return (
     <group>
-      {/* Dynamic GLSL Sunset-to-Starry-Night Sky Dome */}
+      {/* Dynamic GLSL Sunset-to-Starry-Night Sky Dome (fog disabled for crystal clarity) */}
       <mesh scale={[96, 96, 96]}>
         <sphereGeometry args={[1, 32, 24]} />
         <shaderMaterial
           side={THREE.BackSide}
           depthWrite={false}
+          fog={false}
           uniforms={skyUniforms}
           vertexShader={SKY_VERT}
           fragmentShader={SKY_FRAG}
         />
       </mesh>
 
-      {/* Natural gradual starry sky strictly overhead */}
+      {/* Layer 1: Bright crisp sky stars (soft circular sprite, zero fog dimming, strictly overhead!) */}
       <points geometry={starsGeo}>
         <pointsMaterial
           ref={starsMatRef}
-          color="#f4f7ff"
-          size={0.34}
+          map={starTexture}
+          color="#edf3ff"
+          size={1.05}
+          sizeAttenuation
           transparent
           opacity={0}
           depthWrite={false}
+          fog={false}
+          blending={THREE.AdditiveBlending}
         />
       </points>
 
-      {/* Single cinematic shooting star with luminous core, soft halo & GLSL fading streak */}
+      {/* Layer 2: Sparkling brighter hero stars */}
+      <points geometry={heroStarsGeo}>
+        <pointsMaterial
+          ref={heroStarsMatRef}
+          map={starTexture}
+          color="#fff7e2"
+          size={1.9}
+          sizeAttenuation
+          transparent
+          opacity={0}
+          depthWrite={false}
+          fog={false}
+          blending={THREE.AdditiveBlending}
+        />
+      </points>
+
+      {/* Single cinematic shooting star with luminous core, halo & GLSL fading streak */}
       <group ref={meteorGroupRef} visible={false} rotation={[0, 0, 0.18]}>
         <mesh>
-          <sphereGeometry args={[0.11, 12, 10]} />
-          <meshBasicMaterial ref={meteorHeadRef} color="#fffcf2" transparent opacity={0} />
+          <sphereGeometry args={[0.12, 12, 10]} />
+          <meshBasicMaterial ref={meteorHeadRef} color="#fffcf2" transparent opacity={0} fog={false} />
         </mesh>
         <mesh>
-          <sphereGeometry args={[0.32, 12, 10]} />
+          <sphereGeometry args={[0.38, 12, 10]} />
           <meshBasicMaterial
             ref={meteorHaloRef}
             color="#ffe8b8"
             transparent
             opacity={0}
             depthWrite={false}
+            fog={false}
             blending={THREE.AdditiveBlending}
           />
         </mesh>
         <mesh position={[3.8, 0, 0]}>
-          <planeGeometry args={[7.6, 0.44]} />
+          <planeGeometry args={[7.8, 0.48]} />
           <shaderMaterial
             transparent
             depthWrite={false}
+            fog={false}
             blending={THREE.AdditiveBlending}
             side={THREE.DoubleSide}
             uniforms={meteorUniforms}
@@ -300,7 +334,6 @@ export const SunsetFinaleScene: React.FC<SunsetFinaleSceneProps> = ({ active, el
         intensity={1.45}
         color="#ffbe82"
       />
-      {/* Gentle soft key/rim light keeping Mark & Milly's faces & side hug softly lit */}
       <pointLight
         ref={rimLightRef}
         position={[0, 2.6, -1.2]}
@@ -315,12 +348,11 @@ export const SunsetFinaleScene: React.FC<SunsetFinaleSceneProps> = ({ active, el
         <planeGeometry args={[26, 15]} />
         <meshStandardMaterial color="#342830" roughness={0.78} metalness={0.08} />
       </mesh>
-      {/* Subtle carved warm sandstone border strip at cliff edge */}
       <mesh position={[0, 0.02, 4.85]}>
         <boxGeometry args={[26, 0.05, 0.45]} />
         <meshStandardMaterial color="#58464c" roughness={0.72} />
       </mesh>
-      {/* Low solid stone cliff parapet wall so no distant lights ever peek beneath the rail */}
+      {/* Low solid stone cliff parapet wall topped with warm antique brass */}
       <mesh position={[0, 0.42, 4.9]} receiveShadow>
         <boxGeometry args={[26, 0.84, 0.22]} />
         <meshStandardMaterial color="#2a2026" roughness={0.86} />
@@ -330,7 +362,7 @@ export const SunsetFinaleScene: React.FC<SunsetFinaleSceneProps> = ({ active, el
         <meshStandardMaterial color="#9e8249" roughness={0.42} metalness={0.65} />
       </mesh>
 
-      {/* Subtle warm cliffside lantern sconces far to the sides */}
+      {/* Subtle warm cliffside lantern sconces flanking the couple */}
       {[-4.2, 4.2].map((x) => (
         <group key={x} position={[x, 1.02, 4.9]}>
           <mesh>
@@ -349,25 +381,13 @@ export const SunsetFinaleScene: React.FC<SunsetFinaleSceneProps> = ({ active, el
         </group>
       ))}
 
-      {/* Vast calm shadowed valley floor far beneath the overlook */}
+      {/* Clean calm valley floor far beneath the overlook */}
       <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -2.6, 38]}>
         <planeGeometry args={[160, 90]} />
-        <meshStandardMaterial color="#100f1c" roughness={0.95} />
+        <meshStandardMaterial color="#0f0e1c" roughness={0.95} />
       </mesh>
 
-      {/* Distant warm valley/hillside lights nestled cleanly behind the parapet along the horizon */}
-      <points geometry={cityGeo}>
-        <pointsMaterial
-          ref={cityMatRef}
-          color="#ffd79c"
-          size={0.22}
-          transparent
-          opacity={0}
-          depthWrite={false}
-        />
-      </points>
-
-      {/* Layered atmospheric mountain ridges framing the horizon */}
+      {/* Clean silhouetted mountain ridges against the starry night horizon */}
       {ridges.map((r, i) => (
         <mesh key={i} position={[0, r.y, r.z]} scale={[r.sx, r.sy, 8]}>
           <coneGeometry args={[1, 1, 5]} />
