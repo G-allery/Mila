@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import type { GalleryPhoto } from '../types/cms';
 import { isVideoMediaUrl } from '../lib/imageOptimize';
 import { PhotoFrame3D } from './PhotoFrame3D';
+import { TogetherClock3D } from './TogetherClock3D';
 
 export const HALL_WIDTH = 8.4;
 export const HALL_HEIGHT = 5.8;
@@ -404,6 +405,8 @@ export const GalleryEnvironment: React.FC<GalleryEnvironmentProps> = ({
           <boxGeometry args={[3.55, 0.24, 0.58]} />
           <meshStandardMaterial color="#d4af37" roughness={0.28} metalness={0.88} />
         </mesh>
+        {/* Live ticking Together Clock plaque mounted right above the Message Room archway! */}
+        <TogetherClock3D position={[0, 4.86, -0.3]} rotationY={Math.PI} />
         {/* Soft warm doorway glow spilling out into the aisle as a beckoning beacon */}
         <pointLight position={[0, 2.8, 1.2]} color="#ffc872" intensity={3.2} distance={11} decay={1.8} />
       </group>
