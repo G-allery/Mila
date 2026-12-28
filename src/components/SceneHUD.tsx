@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { ChevronLeft, ChevronRight, RotateCcw, Sparkles, X } from 'lucide-react';
 import type { ExperienceBundle, GalleryPhoto, SceneId } from '../types/cms';
-import type { GalleryFrameSlot } from '../three/GalleryEnvironment';
+import { SECRET_FRAME_INDEX, type GalleryFrameSlot } from '../three/GalleryEnvironment';
 import { CatCharacter2D, type CatMood } from '../three/CatCharacter2D';
 
 interface SceneHUDProps {
@@ -13,6 +13,7 @@ interface SceneHUDProps {
   activePhotoIndex: number;
   focusedFrame: GalleryFrameSlot | null;
   totalFrameSlots: number;
+  secretUnlocked: boolean;
   noCount: number;
   onStartExperience: () => void;
   onAdvanceScene: () => void;
@@ -33,6 +34,7 @@ export const SceneHUD: React.FC<SceneHUDProps> = ({
   activePhotoIndex,
   focusedFrame,
   totalFrameSlots,
+  secretUnlocked,
   noCount,
   onStartExperience,
   onAdvanceScene,
@@ -277,23 +279,32 @@ export const SceneHUD: React.FC<SceneHUDProps> = ({
           </div>
         )}
 
-        {activePhoto && (
-          <div className="pointer-events-auto inline-flex max-w-[230px] items-center gap-2 rounded-full border border-gold-400/50 bg-burgundy-950/92 px-3 py-1 shadow-lg sm:max-w-xs sm:px-3.5 sm:py-1.5">
-            <span className="shrink-0 rounded-full bg-gold-400/20 px-1.5 py-0.5 text-[9px] font-semibold tracking-wider text-gold-200">
-              {activePhotoIndex + 1}/{totalFrameSlots}
-            </span>
-            <div className="min-w-0 text-left">
-              <h3 className="truncate font-display text-xs font-medium leading-tight text-cream-50 sm:text-sm">
-                {activePhoto.title}
-              </h3>
-              {activePhoto.caption && (
-                <p className="truncate text-[9px] leading-tight text-cream-200/80 sm:text-[10px]">
-                  {activePhoto.caption}
-                </p>
-              )}
+        {activePhoto && (() => {
+          const isLockedSecret = activePhotoIndex === SECRET_FRAME_INDEX && !secretUnlocked;
+          return (
+            <div className="pointer-events-auto inline-flex max-w-[230px] items-center gap-2 rounded-full border border-gold-400/50 bg-burgundy-950/92 px-3 py-1 shadow-lg sm:max-w-xs sm:px-3.5 sm:py-1.5">
+              <span className="shrink-0 rounded-full bg-gold-400/20 px-1.5 py-0.5 text-[9px] font-semibold tracking-wider text-gold-200">
+                {activePhotoIndex + 1}/{totalFrameSlots}
+              </span>
+              <div className="min-w-0 text-left">
+                <h3 className="truncate font-display text-xs font-medium leading-tight text-cream-50 sm:text-sm">
+                  {isLockedSecret ? 'Locked Secret' : activePhoto.title}
+                </h3>
+                {isLockedSecret ? (
+                  <p className="truncate text-[9px] leading-tight text-gold-200/85 sm:text-[10px]">
+                    Tap frame to enter PIN
+                  </p>
+                ) : (
+                  activePhoto.caption && (
+                    <p className="truncate text-[9px] leading-tight text-cream-200/80 sm:text-[10px]">
+                      {activePhoto.caption}
+                    </p>
+                  )
+                )}
+              </div>
             </div>
-          </div>
-        )}
+          );
+        })()}
       </div>
     );
   }

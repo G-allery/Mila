@@ -465,6 +465,7 @@ export const PublicExperience: React.FC<PublicExperienceProps> = ({ draftPreview
           activePhotoIndex={activePhotoIndex}
           focusedFrame={focusedFrame}
           totalFrameSlots={totalFrameSlots}
+          secretUnlocked={secretUnlocked}
           noCount={noCount}
           onStartExperience={handleStartExperience}
           onAdvanceScene={handleAdvanceScene}
