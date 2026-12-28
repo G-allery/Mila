@@ -475,7 +475,12 @@ export const SceneHUD: React.FC<SceneHUDProps> = ({
                 className="inline-flex items-center gap-2 rounded-full border border-gold-500/60 bg-burgundy-800 px-6 py-2.5 text-xs font-semibold tracking-wider text-gold-100 shadow-md transition hover:bg-burgundy-700 active:scale-95 sm:text-sm"
               >
                 <Sparkles className="h-3.5 w-3.5 text-gold-300" />
-                <span>{t['letter.continue_button']}</span>
+                <span>
+                  {!t['letter.continue_button'] ||
+                  /firework/i.test(t['letter.continue_button'])
+                    ? 'Watch the sunset'
+                    : t['letter.continue_button']}
+                </span>
               </button>
             )}
           </div>

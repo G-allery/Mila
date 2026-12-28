@@ -70,6 +70,28 @@ const SKY_FRAG = /* glsl */ `
   }
 `;
 
+const METEOR_FRAG = /* glsl */ `
+  uniform float uOpacity;
+  varying vec2 vUv;
+  void main() {
+    // vUv.x: 0 = bright head, 1 = fading tail tip
+    float across = 1.0 - abs(vUv.y - 0.5) * 2.0;
+    float core = pow(max(across, 0.0), 3.4);
+    float along = pow(max(1.0 - vUv.x, 0.0), 2.1);
+    float alpha = core * along * uOpacity;
+    vec3 col = mix(vec3(0.75, 0.85, 1.0), vec3(1.0, 0.97, 0.88), pow(max(1.0 - vUv.x, 0.0), 1.4));
+    gl_FragColor = vec4(col, alpha);
+  }
+`;
+
+const METEOR_VERT = /* glsl */ `
+  varying vec2 vUv;
+  void main() {
+    vUv = uv;
+    gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+  }
+`;
+
 interface SunsetFinaleSceneProps {
   active: boolean;
   elapsedRef: React.MutableRefObject<number>;
@@ -83,7 +105,9 @@ export const SunsetFinaleScene: React.FC<SunsetFinaleSceneProps> = ({ active, el
   const rimLightRef = useRef<THREE.PointLight>(null);
   const meteorGroupRef = useRef<THREE.Group>(null);
   const meteorHeadRef = useRef<THREE.MeshBasicMaterial>(null);
-  const meteorTailRef = useRef<THREE.MeshBasicMaterial>(null);
+  const meteorHaloRef = useRef<THREE.MeshBasicMaterial>(null);
+
+  const meteorUniforms = useMemo(() => ({ uOpacity: { value: 0 } }), []);
 
   const skyUniforms = useMemo(
     () => ({
@@ -93,31 +117,32 @@ export const SunsetFinaleScene: React.FC<SunsetFinaleSceneProps> = ({ active, el
     []
   );
 
-  // Subtle realistic starfield (natural size & brightness distribution)
+  // Crisp realistic starfield kept STRICTLY in the upper sky dome (never near the ground!)
   const starsGeo = useMemo(() => {
-    const count = 420;
+    const count = 520;
     const pos = new Float32Array(count * 3);
     for (let i = 0; i < count; i++) {
       const theta = Math.random() * Math.PI * 2;
-      const phi = Math.acos(Math.random() * 0.85 + 0.08);
-      const r = 68 + Math.random() * 14;
-      pos[i * 3] = Math.sin(phi) * Math.cos(theta) * r;
-      pos[i * 3 + 1] = Math.abs(Math.cos(phi) * r) + 4;
-      pos[i * 3 + 2] = Math.sin(phi) * Math.sin(theta) * r;
+      // Keep elevation well above the mountain horizon (16° to 86°)
+      const elev = 0.28 + Math.random() * 1.22;
+      const r = 64 + Math.random() * 14;
+      pos[i * 3] = Math.cos(elev) * Math.cos(theta) * r;
+      pos[i * 3 + 1] = Math.sin(elev) * r + 2.0;
+      pos[i * 3 + 2] = Math.cos(elev) * Math.sin(theta) * r;
     }
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
     return g;
   }, []);
 
-  // Delicate distant valley / city lights far below the scenic cliff overlook
+  // Delicate distant valley lights nestled softly along the far horizon behind the mountain base
   const cityGeo = useMemo(() => {
-    const count = 190;
+    const count = 130;
     const pos = new Float32Array(count * 3);
     for (let i = 0; i < count; i++) {
-      pos[i * 3] = (Math.random() - 0.5) * 86;
-      pos[i * 3 + 1] = -2.2 + Math.random() * 1.1;
-      pos[i * 3 + 2] = 20 + Math.random() * 34;
+      pos[i * 3] = (Math.random() - 0.5) * 92;
+      pos[i * 3 + 1] = -0.35 + Math.random() * 0.65;
+      pos[i * 3 + 2] = 36 + Math.random() * 20;
     }
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
@@ -172,35 +197,38 @@ export const SunsetFinaleScene: React.FC<SunsetFinaleSceneProps> = ({ active, el
       rimLightRef.current.intensity = THREE.MathUtils.lerp(0.85, 1.35, easedNight);
     }
 
-    // First stars emerge naturally as dusk deepens
+    // First stars emerge naturally as dusk deepens (crisp & visible across the upper sky)
     if (starsMatRef.current) {
-      const starFade = THREE.MathUtils.smoothstep(nightT, 0.28, 0.92);
-      starsMatRef.current.opacity = starFade * 0.92;
+      const starFade = THREE.MathUtils.smoothstep(nightT, 0.25, 0.88);
+      starsMatRef.current.opacity = starFade * 0.96;
     }
 
-    // Distant warm valley/city lights softly awaken after sunset
+    // Subtle distant hillside lights awaken softly along the horizon after sunset
     if (cityMatRef.current) {
-      const cityFade = THREE.MathUtils.smoothstep(nightT, 0.18, 0.78);
-      cityMatRef.current.opacity = cityFade * 0.78;
+      const cityFade = THREE.MathUtils.smoothstep(nightT, 0.22, 0.82);
+      cityMatRef.current.opacity = cityFade * 0.62;
     }
 
-    // Single delicate realistic shooting star crossing the night sky
-    if (meteorGroupRef.current && meteorHeadRef.current && meteorTailRef.current) {
+    // Single cinematic shooting star with smooth luminous tapered tail gliding above the couple
+    if (meteorGroupRef.current && meteorHeadRef.current && meteorHaloRef.current) {
       const sStart = FINALE_TIMELINE.SHOOTING_STAR_START;
       const sEnd = FINALE_TIMELINE.SHOOTING_STAR_END;
       if (t >= sStart && t <= sEnd) {
         const p = (t - sStart) / (sEnd - sStart);
-        const fade = Math.sin(p * Math.PI);
+        // Smooth ease-in-out glide with quick bright peak and gentle fade-out
+        const fade = Math.sin(Math.pow(p, 0.8) * Math.PI);
         meteorGroupRef.current.visible = true;
         meteorGroupRef.current.position.set(
-          THREE.MathUtils.lerp(16, -15, p),
-          THREE.MathUtils.lerp(13.8, 7.6, p),
-          32
+          THREE.MathUtils.lerp(18, -17, p),
+          THREE.MathUtils.lerp(14.5, 8.2, p),
+          34
         );
-        meteorHeadRef.current.opacity = fade * 0.95;
-        meteorTailRef.current.opacity = fade * 0.42;
+        meteorHeadRef.current.opacity = fade * 1.0;
+        meteorHaloRef.current.opacity = fade * 0.48;
+        meteorUniforms.uOpacity.value = fade * 0.92;
       } else {
         meteorGroupRef.current.visible = false;
+        meteorUniforms.uOpacity.value = 0;
       }
     }
   });
@@ -221,32 +249,45 @@ export const SunsetFinaleScene: React.FC<SunsetFinaleSceneProps> = ({ active, el
         />
       </mesh>
 
-      {/* Natural gradual starry sky */}
+      {/* Natural gradual starry sky strictly overhead */}
       <points geometry={starsGeo}>
         <pointsMaterial
           ref={starsMatRef}
-          color="#eef3ff"
-          size={0.28}
+          color="#f4f7ff"
+          size={0.34}
           transparent
           opacity={0}
           depthWrite={false}
         />
       </points>
 
-      {/* Single subtle shooting star with delicate fading linear tail */}
-      <group ref={meteorGroupRef} visible={false} rotation={[0, 0, 0.2]}>
+      {/* Single cinematic shooting star with luminous core, soft halo & GLSL fading streak */}
+      <group ref={meteorGroupRef} visible={false} rotation={[0, 0, 0.18]}>
         <mesh>
-          <sphereGeometry args={[0.09, 10, 8]} />
-          <meshBasicMaterial ref={meteorHeadRef} color="#fff9eb" transparent opacity={0} />
+          <sphereGeometry args={[0.11, 12, 10]} />
+          <meshBasicMaterial ref={meteorHeadRef} color="#fffcf2" transparent opacity={0} />
         </mesh>
-        <mesh position={[2.4, 0, 0]} rotation={[0, 0, Math.PI / 2]}>
-          <coneGeometry args={[0.055, 4.8, 6]} />
+        <mesh>
+          <sphereGeometry args={[0.32, 12, 10]} />
           <meshBasicMaterial
-            ref={meteorTailRef}
-            color="#ffeec4"
+            ref={meteorHaloRef}
+            color="#ffe8b8"
             transparent
             opacity={0}
             depthWrite={false}
+            blending={THREE.AdditiveBlending}
+          />
+        </mesh>
+        <mesh position={[3.8, 0, 0]}>
+          <planeGeometry args={[7.6, 0.44]} />
+          <shaderMaterial
+            transparent
+            depthWrite={false}
+            blending={THREE.AdditiveBlending}
+            side={THREE.DoubleSide}
+            uniforms={meteorUniforms}
+            vertexShader={METEOR_VERT}
+            fragmentShader={METEOR_FRAG}
           />
         </mesh>
       </group>
@@ -279,17 +320,15 @@ export const SunsetFinaleScene: React.FC<SunsetFinaleSceneProps> = ({ active, el
         <boxGeometry args={[26, 0.05, 0.45]} />
         <meshStandardMaterial color="#58464c" roughness={0.72} />
       </mesh>
-      {/* Low refined stone-and-brass overlook railing */}
+      {/* Low solid stone cliff parapet wall so no distant lights ever peek beneath the rail */}
+      <mesh position={[0, 0.42, 4.9]} receiveShadow>
+        <boxGeometry args={[26, 0.84, 0.22]} />
+        <meshStandardMaterial color="#2a2026" roughness={0.86} />
+      </mesh>
       <mesh position={[0, 0.88, 4.9]}>
-        <boxGeometry args={[24, 0.06, 0.14]} />
+        <boxGeometry args={[26, 0.08, 0.28]} />
         <meshStandardMaterial color="#9e8249" roughness={0.42} metalness={0.65} />
       </mesh>
-      {[-10, -7.5, -5, -2.5, 0, 2.5, 5, 7.5, 10].map((x) => (
-        <mesh key={x} position={[x, 0.44, 4.9]}>
-          <boxGeometry args={[0.14, 0.86, 0.14]} />
-          <meshStandardMaterial color="#3e3038" roughness={0.72} />
-        </mesh>
-      ))}
 
       {/* Subtle warm cliffside lantern sconces far to the sides */}
       {[-4.2, 4.2].map((x) => (
@@ -316,12 +355,12 @@ export const SunsetFinaleScene: React.FC<SunsetFinaleSceneProps> = ({ active, el
         <meshStandardMaterial color="#100f1c" roughness={0.95} />
       </mesh>
 
-      {/* Distant warm city/valley lights emerging softly after dusk */}
+      {/* Distant warm valley/hillside lights nestled cleanly behind the parapet along the horizon */}
       <points geometry={cityGeo}>
         <pointsMaterial
           ref={cityMatRef}
-          color="#ffd599"
-          size={0.34}
+          color="#ffd79c"
+          size={0.22}
           transparent
           opacity={0}
           depthWrite={false}

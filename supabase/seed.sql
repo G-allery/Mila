@@ -68,7 +68,7 @@ values
   ('letter.heading', 'letter', 'Letter Heading', 'Default heading above the letter', 'To my favorite person', 'To my favorite person', 'To my favorite person', false, 60),
   ('letter.intro_text', 'letter', 'Decorative Card Text', 'Small card beside the screen', 'A letter for you', 'A letter for you', 'A letter for you', false, 61),
   ('letter.signature', 'letter', 'Default Signature', 'Handwritten-style closing signature', 'With love, Mark', 'With love, Mark', 'With love, Mark', false, 62),
-  ('letter.continue_button', 'letter', 'Continue Button', 'Proceed from the letter to the fireworks finale', 'Watch the fireworks', 'Watch the fireworks', 'Watch the fireworks', false, 63),
+  ('letter.continue_button', 'letter', 'Continue Button', 'Proceed from the letter to the sunset finale', 'Watch the sunset', 'Watch the sunset', 'Watch the sunset', false, 63),
   ('letter.replay_button', 'letter', 'Replay Letter Button', 'Replays the letter reveal animation', 'Replay letter', 'Replay letter', 'Replay letter', false, 64),
 
   -- Final Scene

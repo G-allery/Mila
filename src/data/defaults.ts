@@ -108,7 +108,7 @@ export const DEFAULT_TEXT_ENTRIES: TextEntry[] = [
   makeText('letter.heading', 'letter', 'Letter Heading', 'To my favorite person', 'Default heading above the letter', 60),
   makeText('letter.intro_text', 'letter', 'Decorative Card Text', 'A letter for you', 'Small decorative card beside the screen', 61),
   makeText('letter.signature', 'letter', 'Default Signature', 'With love, Mark', 'Handwritten-style closing signature', 62),
-  makeText('letter.continue_button', 'letter', 'Continue Button', 'Watch the fireworks', 'Proceed from the letter to the fireworks finale', 63),
+  makeText('letter.continue_button', 'letter', 'Continue Button', 'Watch the sunset', 'Proceed from the letter to the sunset finale', 63),
   makeText('letter.replay_button', 'letter', 'Replay Letter Button', 'Replay letter', 'Replays the letter reveal animation', 64),
 
   // Final Scene
