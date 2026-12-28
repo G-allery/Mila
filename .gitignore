@@ -1,0 +1,24 @@
+# Dependencies
+node_modules/
+
+# Build output
+dist/
+dist-ssr/
+
+# Environment variables & secrets (keep .env.example)
+.env
+.env.local
+.env.*.local
+!.env.example
+
+# Temporary browser profile / local artifacts
+.tmp_exporter_profile/
+*.log
+.DS_Store
+Thumbs.db
+
+# Unused raw/duplicate assets kept locally only (production uses public/models/*-animated.glb & bouquet.glb)
+public/models/mark.fbx
+public/models/milly.fbx
+public/models/start-walking.fbx
+qc_renders/

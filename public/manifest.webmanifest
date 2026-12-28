@@ -1,0 +1,9 @@
+{
+  "name": "Mark & Milly — 2027",
+  "short_name": "M&M 2027",
+  "start_url": "/",
+  "display": "fullscreen",
+  "orientation": "landscape",
+  "background_color": "#240710",
+  "theme_color": "#240710"
+}

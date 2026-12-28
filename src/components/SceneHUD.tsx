@@ -1,0 +1,492 @@
+import React, { useEffect, useState } from 'react';
+import { ChevronLeft, ChevronRight, RotateCcw, Sparkles, X } from 'lucide-react';
+import type { ExperienceBundle, GalleryPhoto, SceneId } from '../types/cms';
+import type { GalleryFrameSlot } from '../three/GalleryEnvironment';
+import { CatCharacter2D, type CatMood } from '../three/CatCharacter2D';
+
+interface SceneHUDProps {
+  scene: SceneId;
+  bundle: ExperienceBundle;
+  bouquetStep: 'approach' | 'kneel' | 'receive' | 'done';
+  galleryIntroVisible: boolean;
+  activePhoto: GalleryPhoto | null;
+  activePhotoIndex: number;
+  focusedFrame: GalleryFrameSlot | null;
+  totalFrameSlots: number;
+  noCount: number;
+  onStartExperience: () => void;
+  onAdvanceScene: () => void;
+  onPrevPhoto: () => void;
+  onNextPhoto: () => void;
+  onExitFocus: () => void;
+  onPressYes: () => void;
+  onPressNo: () => void;
+  onReplayExperience: () => void;
+}
+
+export const SceneHUD: React.FC<SceneHUDProps> = ({
+  scene,
+  bundle,
+  bouquetStep,
+  galleryIntroVisible,
+  activePhoto,
+  activePhotoIndex,
+  focusedFrame,
+  totalFrameSlots,
+  noCount,
+  onStartExperience,
+  onAdvanceScene,
+  onPrevPhoto,
+  onNextPhoto,
+  onExitFocus,
+  onPressYes,
+  onPressNo,
+  onReplayExperience,
+}) => {
+  const t = bundle.texts;
+  const [openingStep, setOpeningStep] = useState(0);
+  const [yesStep, setYesStep] = useState(0);
+  const [letterAnimKey, setLetterAnimKey] = useState(0);
+  const [letterRevealPct, setLetterRevealPct] = useState(0);
+
+  useEffect(() => {
+    if (scene === 'opening') {
+      setOpeningStep(0);
+      const t1 = window.setTimeout(() => setOpeningStep(1), 700);
+      const t2 = window.setTimeout(() => setOpeningStep(2), 1650);
+      return () => {
+        window.clearTimeout(t1);
+        window.clearTimeout(t2);
+      };
+    }
+  }, [scene]);
+
+  useEffect(() => {
+    if (scene === 'yes') {
+      setYesStep(0);
+      const timer = window.setTimeout(() => setYesStep(1), 1500);
+      return () => window.clearTimeout(timer);
+    }
+  }, [scene]);
+
+  // Progressive letter reveal animation
+  useEffect(() => {
+    if (scene !== 'letter') return;
+    setLetterRevealPct(0);
+    const start = performance.now();
+    const duration = 2600;
+    let raf = 0;
+    const tick = (now: number) => {
+      const p = Math.min(1, (now - start) / duration);
+      setLetterRevealPct(p);
+      if (p < 1) raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, [scene, letterAnimKey]);
+
+  // Dynamic YES/NO scaling (NO gets smaller but stays accessible & visible!)
+  const yesScale = Math.min(1.52, 1 + noCount * 0.13);
+  const noScale = Math.max(0.56, 1 - noCount * 0.11);
+
+  const noMessages = [
+    t['pink_carpet.no_msg_1'],
+    t['pink_carpet.no_msg_2'],
+    t['pink_carpet.no_msg_3'],
+    t['pink_carpet.no_msg_4'],
+    t['pink_carpet.no_msg_5'],
+  ].filter(Boolean);
+
+  const catMessages = [
+    t['pink_carpet.cat_idle'],
+    t['pink_carpet.cat_no_1'],
+    t['pink_carpet.cat_no_2'],
+    t['pink_carpet.cat_no_3'],
+    t['pink_carpet.cat_no_4'],
+  ];
+
+  const catMood: CatMood =
+    scene === 'yes'
+      ? 'party'
+      : noCount === 0
+      ? 'idle'
+      : noCount === 1
+      ? 'shock'
+      : noCount === 2
+      ? 'judge'
+      : noCount === 3
+      ? 'plead'
+      : 'urgent';
+
+  const currentNoMsg = noCount > 0 ? noMessages[Math.min(noCount - 1, noMessages.length - 1)] : null;
+  const currentCatMsg =
+    scene === 'yes'
+      ? t['yes.cat_celebrate']
+      : catMessages[Math.min(noCount, catMessages.length - 1)] || t['pink_carpet.cat_idle'];
+
+  // SCENE 0 — OPENING
+  if (scene === 'opening') {
+    return (
+      <div className="pointer-events-auto fixed inset-0 z-20 flex flex-col items-center justify-center bg-burgundy-950/82 px-6 text-center backdrop-blur-[2px]">
+        {/* Ambient golden floating CSS particles */}
+        <div className="pointer-events-none absolute inset-0 overflow-hidden">
+          {Array.from({ length: 22 }).map((_, i) => (
+            <span
+              key={i}
+              className="absolute bottom-[-10px] rounded-full bg-gold-300/75"
+              style={{
+                left: `${(i * 17 + 7) % 98}%`,
+                width: `${2 + (i % 3) * 1.5}px`,
+                height: `${2 + (i % 3) * 1.5}px`,
+                animation: `particleDrift ${8 + (i % 6) * 1.6}s linear infinite`,
+                animationDelay: `${-(i * 0.9)}s`,
+              }}
+            />
+          ))}
+        </div>
+
+        <div className="relative z-10 flex max-w-xl flex-col items-center gap-5">
+          <p
+            className={`font-display text-3xl font-medium tracking-wide text-cream-100 transition-all duration-1000 sm:text-5xl ${
+              openingStep >= 0 ? 'translate-y-0 opacity-100' : 'translate-y-4 opacity-0'
+            }`}
+          >
+            {t['opening.main_message']}
+          </p>
+          <p
+            className={`font-display text-xl italic text-gold-200/90 transition-all duration-1000 sm:text-3xl ${
+              openingStep >= 1 ? 'translate-y-0 opacity-100' : 'translate-y-3 opacity-0'
+            }`}
+          >
+            {t['opening.secondary_message']}
+          </p>
+          <div
+            className={`pt-4 transition-all duration-1000 ${
+              openingStep >= 2 ? 'translate-y-0 opacity-100' : 'translate-y-4 opacity-0'
+            }`}
+          >
+            <button
+              type="button"
+              onClick={onStartExperience}
+              className="group relative inline-flex items-center gap-3 overflow-hidden rounded-full border border-gold-300/70 bg-gradient-to-b from-gold-300 via-gold-400 to-gold-500 px-9 py-3.5 text-base font-semibold tracking-wider text-burgundy-950 shadow-gold-lg transition duration-300 hover:scale-105 active:scale-95 sm:text-lg"
+            >
+              <Sparkles className="h-4 w-4 transition-transform group-hover:rotate-12" />
+              <span>{t['opening.button_label']}</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  // SCENE 1 — BOUQUET
+  if (scene === 'bouquet') {
+    const caption =
+      bouquetStep === 'approach'
+        ? t['bouquet.caption_1']
+        : bouquetStep === 'kneel'
+        ? t['bouquet.caption_2']
+        : t['bouquet.dialogue'];
+    return (
+      <div className="pointer-events-none fixed inset-x-0 bottom-0 z-20 flex flex-col items-center justify-end px-6 pb-8 sm:pb-10 safe-area-pad">
+        <div
+          key={bouquetStep}
+          className="animate-spring-pop max-w-lg rounded-2xl border border-gold-400/35 bg-burgundy-950/68 px-6 py-3.5 text-center shadow-luxury backdrop-blur-md"
+        >
+          <p className="font-display text-2xl italic tracking-wide text-cream-50 sm:text-3xl">
+            {caption}
+          </p>
+        </div>
+      </div>
+    );
+  }
+
+  // SCENE 2 — GALLERY (supports persistent click-to-focus photo mode + clean top caption)
+  if (scene === 'gallery') {
+    if (focusedFrame) {
+      return (
+        <div className="pointer-events-none fixed inset-0 z-30 flex flex-col justify-between p-4 sm:p-7 safe-area-pad">
+          <div className="flex items-center justify-between">
+            <span className="rounded-full border border-gold-400/45 bg-burgundy-950/80 px-3.5 py-1 text-[11px] font-semibold uppercase tracking-[0.24em] text-gold-200 backdrop-blur-md">
+              Memory {focusedFrame.slotNumber} / {totalFrameSlots}
+            </span>
+            <button
+              type="button"
+              onClick={onExitFocus}
+              className="pointer-events-auto inline-flex items-center gap-1.5 rounded-full border border-gold-300/60 bg-burgundy-950/85 px-4 py-2 text-xs font-semibold text-gold-100 shadow-luxury backdrop-blur-md transition hover:bg-burgundy-900 active:scale-95"
+            >
+              <X className="h-4 w-4 text-gold-300" />
+              <span>Back to Gallery</span>
+            </button>
+          </div>
+
+          <div className="pointer-events-auto mx-auto flex w-full max-w-xl items-center justify-between gap-3 rounded-2xl border border-gold-400/50 bg-burgundy-950/85 px-5 py-3.5 shadow-luxury backdrop-blur-md">
+            <button
+              type="button"
+              onClick={onPrevPhoto}
+              aria-label="Previous frame"
+              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-gold-400/40 bg-burgundy-900/80 text-gold-200 transition hover:border-gold-300 active:scale-95"
+            >
+              <ChevronLeft className="h-5 w-5" />
+            </button>
+            <div className="min-w-0 flex-1 text-center">
+              <h3 className="truncate font-display text-2xl font-medium text-cream-50">
+                {focusedFrame.title}
+              </h3>
+              {focusedFrame.caption && (
+                <p className="mt-1 text-xs leading-relaxed text-cream-200/85 sm:text-sm">
+                  {focusedFrame.caption}
+                </p>
+              )}
+            </div>
+            <button
+              type="button"
+              onClick={onNextPhoto}
+              aria-label="Next frame"
+              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-gold-400/40 bg-burgundy-900/80 text-gold-200 transition hover:border-gold-300 active:scale-95"
+            >
+              <ChevronRight className="h-5 w-5" />
+            </button>
+          </div>
+        </div>
+      );
+    }
+
+    return (
+      <div className="pointer-events-none fixed inset-0 z-20 flex flex-col items-center justify-start p-4 pt-16 sm:p-8 sm:pt-16 safe-area-pad">
+        {galleryIntroVisible && (
+          <div className="animate-spring-pop max-w-md rounded-2xl border border-gold-400/35 bg-burgundy-950/72 px-6 py-3 text-center backdrop-blur-md">
+            <p className="font-display text-lg italic text-cream-100 sm:text-xl">
+              {t['gallery.intro']}
+            </p>
+            <p className="mt-1 text-[11px] uppercase tracking-[0.18em] text-gold-300/85">
+              Mark is waiting at the lit room ahead • Tap any frame to focus
+            </p>
+          </div>
+        )}
+
+        {activePhoto && (
+          <div className="pointer-events-auto flex w-full max-w-lg items-center justify-between gap-3 rounded-2xl border border-gold-400/45 bg-burgundy-950/82 px-5 py-3 shadow-luxury backdrop-blur-md">
+            <div className="min-w-0">
+              <p className="text-[10px] font-semibold uppercase tracking-[0.26em] text-gold-300/85">
+                {activePhotoIndex + 1} / {totalFrameSlots}
+              </p>
+              <h3 className="truncate font-display text-xl font-medium text-cream-50 sm:text-2xl">
+                {activePhoto.title}
+              </h3>
+              {activePhoto.caption && (
+                <p className="mt-0.5 line-clamp-2 text-xs leading-relaxed text-cream-200/85">
+                  {activePhoto.caption}
+                </p>
+              )}
+            </div>
+          </div>
+        )}
+      </div>
+    );
+  }
+
+  // SCENE 3 & 4 — PINK CARPET QUESTION + PLAYFUL NO BUTTON + CUTE CAT
+  if (scene === 'pink_carpet') {
+    return (
+      <div className="pointer-events-none fixed inset-0 z-20 flex flex-col items-center justify-between px-4 py-4 sm:py-6 safe-area-pad">
+        {/* Grand Screen Question */}
+        <div className="mt-2 max-w-2xl rounded-3xl border border-gold-400/50 bg-burgundy-950/78 px-6 py-4 text-center shadow-luxury backdrop-blur-md sm:mt-4 sm:px-10 sm:py-5">
+          <h2 className="font-display text-2xl font-medium leading-tight tracking-wide text-cream-50 sm:text-4xl">
+            {t['pink_carpet.question']}
+          </h2>
+          {currentNoMsg && (
+            <p
+              key={noCount}
+              className="animate-spring-pop mt-2 text-sm font-medium text-blush-200 sm:text-base"
+            >
+              {currentNoMsg}
+            </p>
+          )}
+        </div>
+
+        {/* Bottom interactive zone with animated cat & spring-scaled buttons */}
+        <div className="pointer-events-auto flex w-full max-w-xl flex-col items-center gap-3 pb-1 sm:flex-row sm:items-end sm:justify-between sm:gap-6">
+          <div className="order-1 sm:order-2">
+            <CatCharacter2D mood={catMood} message={currentCatMsg} />
+          </div>
+
+          <div className="order-2 flex flex-wrap items-center justify-center gap-4 sm:order-1">
+            <button
+              type="button"
+              onClick={onPressYes}
+              style={{
+                transform: `scale(${yesScale})`,
+                transition: 'transform 420ms cubic-bezier(0.34, 1.56, 0.64, 1)',
+              }}
+              className="origin-center rounded-full border border-gold-200 bg-gradient-to-b from-gold-300 via-gold-400 to-gold-500 px-8 py-3 text-base font-bold tracking-wide text-burgundy-950 shadow-gold-lg active:brightness-95 sm:px-9 sm:py-3.5 sm:text-lg"
+            >
+              {t['pink_carpet.yes_button']}
+            </button>
+
+            <button
+              type="button"
+              onClick={onPressNo}
+              style={{
+                transform: `scale(${noScale})`,
+                transition: 'transform 380ms cubic-bezier(0.34, 1.56, 0.64, 1)',
+              }}
+              className="origin-center rounded-full border border-cream-200/40 bg-burgundy-900/85 px-6 py-2.5 text-sm font-medium tracking-wide text-cream-200 backdrop-blur-sm transition hover:border-blush-300/70"
+            >
+              {t['pink_carpet.no_button']}
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  // SCENE 5 — YES CELEBRATION
+  if (scene === 'yes') {
+    return (
+      <div className="pointer-events-none fixed inset-0 z-20 flex flex-col items-center justify-center gap-5 px-6 text-center">
+        <div className="animate-spring-pop rounded-3xl border border-gold-300/55 bg-burgundy-950/70 px-8 py-6 shadow-gold-lg backdrop-blur-md">
+          <h2 className="font-display text-4xl font-semibold gold-text sm:text-6xl">
+            {t['yes.celebration_message']}
+          </h2>
+          {yesStep >= 1 && (
+            <p className="animate-spring-pop mt-3 font-display text-xl italic text-cream-100 sm:text-3xl">
+              {t['yes.transition_message']}
+            </p>
+          )}
+        </div>
+        <CatCharacter2D mood="party" message={currentCatMsg} />
+      </div>
+    );
+  }
+
+  // SCENE 6 — THE LETTER
+  if (scene === 'letter') {
+    const activeLetter = bundle.letter;
+    const title = activeLetter?.title || t['letter.heading'];
+    const intro = activeLetter?.intro_text || t['letter.intro_text'];
+    const signature = activeLetter?.signature || t['letter.signature'];
+    const bodyHtml = activeLetter?.body_html || '<p>Happy New Year 2027.</p>';
+
+    return (
+      <div className="pointer-events-auto fixed inset-0 z-20 flex items-center justify-center gap-4 bg-burgundy-950/55 px-4 py-4 backdrop-blur-[3px] safe-area-pad sm:gap-7 sm:px-8">
+        {/* Small decorative card beside the screen reading "A letter for you" */}
+        <div className="hidden w-36 shrink-0 flex-col items-center rounded-2xl border border-gold-400/50 bg-burgundy-900/90 p-4 text-center shadow-luxury md:flex">
+          <div className="wax-seal flex h-10 w-10 items-center justify-center rounded-full border border-gold-300/60 font-script text-lg text-gold-200">
+            M
+          </div>
+          <p className="mt-3 font-display text-base italic text-gold-200">{intro}</p>
+          <div className="mt-3 h-px w-12 bg-gold-400/40" />
+          <button
+            type="button"
+            onClick={() => setLetterAnimKey((k) => k + 1)}
+            className="mt-3 flex items-center gap-1.5 text-[11px] font-medium text-cream-200/80 transition hover:text-gold-200"
+          >
+            <RotateCcw className="h-3 w-3" />
+            <span>{t['letter.replay_button']}</span>
+          </button>
+        </div>
+
+        {/* Parchment Letter */}
+        <div
+          key={letterAnimKey}
+          className="animate-letter-unfold parchment-paper relative flex max-h-[86vh] w-full max-w-xl flex-col overflow-hidden rounded-xl border-2 border-gold-500/70 p-5 text-burgundy-950 sm:p-7"
+        >
+          {/* Decorative inner gold hairline border */}
+          <div className="pointer-events-none absolute inset-2.5 rounded-lg border border-gold-500/45" />
+
+          {/* Header & wax seal */}
+          <div className="relative z-10 flex items-center justify-between border-b border-gold-500/35 pb-3">
+            <div>
+              <p className="text-[10px] font-semibold uppercase tracking-[0.26em] text-burgundy-700/80 md:hidden">
+                {intro}
+              </p>
+              <h2 className="font-display text-2xl font-semibold text-burgundy-800 sm:text-3xl">
+                {title}
+              </h2>
+            </div>
+            <div className="wax-seal flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-gold-300/50 font-script text-xl text-gold-100">
+              M
+            </div>
+          </div>
+
+          {/* Scrollable progressive letter body */}
+          <div
+            className="luxury-scroll relative z-10 my-4 flex-1 overflow-y-auto pr-2 font-display text-base text-burgundy-900 sm:text-lg"
+            style={{
+              maskImage:
+                letterRevealPct < 0.99
+                  ? `linear-gradient(to bottom, black ${letterRevealPct * 115}%, transparent ${
+                      letterRevealPct * 115 + 12
+                    }%)`
+                  : undefined,
+            }}
+          >
+            <div
+              className="letter-rich-text"
+              // Rich text authored exclusively by authenticated admin Mark
+              dangerouslySetInnerHTML={{ __html: bodyHtml }}
+            />
+
+            <p className="mt-5 font-script text-3xl text-burgundy-800 sm:text-4xl">{signature}</p>
+          </div>
+
+          {/* Action footer */}
+          <div className="relative z-10 flex items-center justify-between gap-3 border-t border-gold-500/35 pt-3">
+            <button
+              type="button"
+              onClick={() => setLetterAnimKey((k) => k + 1)}
+              className="inline-flex items-center gap-1.5 rounded-full border border-burgundy-700/30 px-3 py-1.5 text-xs font-medium text-burgundy-800 transition hover:bg-burgundy-700/10 md:hidden"
+            >
+              <RotateCcw className="h-3.5 w-3.5" />
+              <span>{t['letter.replay_button']}</span>
+            </button>
+            <div className="flex-1" />
+            {bundle.settings.final_scene_enabled && (
+              <button
+                type="button"
+                onClick={onAdvanceScene}
+                className="inline-flex items-center gap-2 rounded-full border border-gold-500/60 bg-burgundy-800 px-6 py-2.5 text-xs font-semibold tracking-wider text-gold-100 shadow-md transition hover:bg-burgundy-700 active:scale-95 sm:text-sm"
+              >
+                <Sparkles className="h-3.5 w-3.5 text-gold-300" />
+                <span>{t['letter.continue_button']}</span>
+              </button>
+            )}
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  // SCENE 7 — FINAL FIREWORKS & SIDE HUG
+  return (
+    <div className="pointer-events-none fixed inset-0 z-20 flex flex-col items-center justify-between px-6 py-5 text-center safe-area-pad sm:py-7">
+      <div className="animate-spring-pop mt-1 max-w-2xl">
+        <h2 className="font-display text-3xl font-semibold tracking-wide gold-text drop-shadow-[0_6px_24px_rgba(0,0,0,0.85)] sm:text-5xl">
+          {t['final.greeting']}
+        </h2>
+        <p className="mt-1.5 font-display text-lg italic text-cream-100/95 drop-shadow-[0_3px_12px_rgba(0,0,0,0.9)] sm:text-2xl">
+          {t['final.secondary_message']}
+        </p>
+      </div>
+
+      <div className="flex flex-col items-center gap-3 pb-1">
+        {t['final.closing_message'] && (
+          <p className="max-w-md text-xs tracking-wide text-gold-200/85 drop-shadow sm:text-sm">
+            {t['final.closing_message']}
+          </p>
+        )}
+        {bundle.settings.replay_enabled && (
+          <button
+            type="button"
+            onClick={onReplayExperience}
+            className="pointer-events-auto inline-flex items-center gap-2 rounded-full border border-gold-400/45 bg-burgundy-950/65 px-5 py-2 text-xs font-medium tracking-wider text-gold-200 backdrop-blur-md transition hover:border-gold-300 hover:bg-burgundy-900/80 active:scale-95"
+          >
+            <RotateCcw className="h-3.5 w-3.5" />
+            <span>{t['ui.replay_button']}</span>
+          </button>
+        )}
+      </div>
+    </div>
+  );
+};
