@@ -71,6 +71,7 @@ export const PublicExperience: React.FC<PublicExperienceProps> = ({ draftPreview
   const [focusedFrame, setFocusedFrame] = useState<GalleryFrameSlot | null>(null);
   const [totalFrameSlots, setTotalFrameSlots] = useState(MIN_PICTURE_FRAMES);
   const [galleryProgress, setGalleryProgress] = useState(0);
+  const [replayNonce, setReplayNonce] = useState(0);
   const [noCount, setNoCount] = useState(0);
   const walkInputRef = useRef<WalkInput>({ x: 0, y: 0 });
 
@@ -91,22 +92,32 @@ export const PublicExperience: React.FC<PublicExperienceProps> = ({ draftPreview
       setLoadProgress((p) => Math.max(p, 48));
     });
 
-    // Reload published updates live if Mark publishes in another tab
+    const refreshBundle = () => {
+      loadExperienceBundle(draftPreview).then((data) => {
+        if (active) {
+          setBundle(data);
+          document.title = data.settings.experience_title;
+          audioEngine.configureFromBundle(data);
+        }
+      });
+    };
+
+    // Reload published updates live when returning to this tab or when Mark publishes in another tab
     const onStorage = (ev: StorageEvent) => {
-      if (ev.key === 'mark_milly_last_update') {
-        loadExperienceBundle(draftPreview).then((data) => {
-          if (active) {
-            setBundle(data);
-            audioEngine.configureFromBundle(data);
-          }
-        });
-      }
+      if (ev.key === 'mark_milly_last_update') refreshBundle();
+    };
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') refreshBundle();
     };
     window.addEventListener('storage', onStorage);
+    window.addEventListener('focus', refreshBundle);
+    document.addEventListener('visibilitychange', onVisibility);
     return () => {
       active = false;
       clearTimers();
       window.removeEventListener('storage', onStorage);
+      window.removeEventListener('focus', refreshBundle);
+      document.removeEventListener('visibilitychange', onVisibility);
     };
   }, [draftPreview]);
 
@@ -240,8 +251,19 @@ export const PublicExperience: React.FC<PublicExperienceProps> = ({ draftPreview
     setNoCount(0);
     setActivePhoto(null);
     setActivePhotoIndex(-1);
+    setFocusedFrameIndex(null);
+    setFocusedFrame(null);
+    setGalleryProgress(0);
+    walkInputRef.current.x = 0;
+    walkInputRef.current.y = 0;
+    setReplayNonce((n) => n + 1);
+    // Refresh live settings/music from CMS on replay as well
+    loadExperienceBundle(draftPreview).then((data) => {
+      setBundle(data);
+      audioEngine.configureFromBundle(data);
+    });
     setScene('opening');
-  }, []);
+  }, [draftPreview]);
 
   // Allow Escape key to exit photo focus mode cleanly
   useEffect(() => {
@@ -267,7 +289,9 @@ export const PublicExperience: React.FC<PublicExperienceProps> = ({ draftPreview
       onGalleryIntro: (visible: boolean) => setGalleryIntroVisible(visible),
       onGalleryProgress: (pct: number) => setGalleryProgress(pct),
       onGalleryComplete: () => {
-        window.setTimeout(() => setScene('pink_carpet'), 450);
+        timersRef.current.push(
+          window.setTimeout(() => setScene('pink_carpet'), 450)
+        );
       },
       onFireworkBurst: () => audioEngine.playSfx('fireworks'),
       onModelProgress: (who: 'mark' | 'milly', pct: number) =>
@@ -330,6 +354,7 @@ export const PublicExperience: React.FC<PublicExperienceProps> = ({ draftPreview
             walkInputRef={walkInputRef}
             focusedFrameIndex={focusedFrameIndex}
             onSetFocusedFrameIndex={setFocusedFrameIndex}
+            replayNonce={replayNonce}
           />
         </CanvasErrorBoundary>
       )}

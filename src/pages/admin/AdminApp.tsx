@@ -13,7 +13,7 @@ import {
   X,
 } from 'lucide-react';
 import { Link } from 'react-router-dom';
-import { getCurrentAdminSession, signOutAdmin } from '../../lib/repository';
+import { getCurrentAdminSession, isSupabaseConfigured, signOutAdmin } from '../../lib/repository';
 import type { AdminUserSession } from '../../types/cms';
 import { AdminLogin } from './AdminLogin';
 import { AdminOverview } from './AdminOverview';
@@ -186,6 +186,16 @@ export const AdminApp: React.FC = () => {
 
         <main className="luxury-scroll flex-1 overflow-y-auto px-4 py-6 sm:px-8 sm:py-8">
           <div className="mx-auto max-w-6xl">
+            {!isSupabaseConfigured && (
+              <div className="mb-5 rounded-2xl border border-amber-400/45 bg-amber-950/55 px-4 py-3 text-xs leading-relaxed text-amber-100">
+                <strong className="text-amber-300">Local Browser Storage Mode:</strong>{' '}
+                <code className="text-amber-200">VITE_SUPABASE_URL</code> and{' '}
+                <code className="text-amber-200">VITE_SUPABASE_ANON_KEY</code> are not detected in
+                this build. Changes made here only save inside <strong>this browser</strong> and
+                will not appear on other phones or devices until those two variables are added in
+                Vercel → Settings → Environment Variables and redeployed.
+              </div>
+            )}
             {activeTab === 'overview' && (
               <AdminOverview onNavigate={setActiveTab} onNotify={notify} />
             )}

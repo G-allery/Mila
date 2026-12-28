@@ -49,6 +49,7 @@ interface DirectorProps {
   walkInputRef: React.MutableRefObject<WalkInput>;
   focusedFrameIndex: number | null;
   onSetFocusedFrameIndex: (idx: number | null) => void;
+  replayNonce: number;
 }
 
 const SceneDirector: React.FC<DirectorProps> = ({
@@ -61,6 +62,7 @@ const SceneDirector: React.FC<DirectorProps> = ({
   walkInputRef,
   focusedFrameIndex,
   onSetFocusedFrameIndex,
+  replayNonce,
 }) => {
   const { camera, scene: threeScene, gl } = useThree();
   const metrics = useMemo(() => getGalleryMetrics(photos.length), [photos.length]);
@@ -229,6 +231,26 @@ const SceneDirector: React.FC<DirectorProps> = ({
       dom.removeEventListener('wheel', onWheel);
     };
   }, [gl.domElement, scene, focusedFrameIndex, isMobile]);
+
+  // Explicitly clear every free-walk ref on Replay AND whenever entering gallery
+  useEffect(() => {
+    millyWalkPos.current.set(0.42, 0, 3.8);
+    millyWalkYaw.current = 0;
+    markStrollPos.current.set(-0.75, 0, 5.2);
+    markStrollYaw.current = 0;
+    markWaitingAtDoorRef.current = false;
+    enteredRoomRef.current = false;
+    lastActivePhotoRef.current = -1;
+    lookYawRef.current = 0;
+    lookPitchRef.current = 0;
+    zoomDistRef.current = 4.1;
+    focusZoomRef.current = 2.85;
+    touchMapRef.current.clear();
+    pinchDistRef.current = null;
+    draggingRef.current = false;
+    walkInputRef.current.x = 0;
+    walkInputRef.current.y = 0;
+  }, [replayNonce, walkInputRef]);
 
   useEffect(() => {
     sceneTimerRef.current = 0;
@@ -552,7 +574,12 @@ const SceneDirector: React.FC<DirectorProps> = ({
           callbacks.onGalleryProgress?.(pct);
         }
 
-        if (millyWalkPos.current.z >= metrics.roomTriggerZ && !enteredRoomRef.current) {
+        // Guard against stale position firing doorway transition on the very first frame after replay!
+        if (
+          sceneTimerRef.current > 0.35 &&
+          millyWalkPos.current.z >= metrics.roomTriggerZ &&
+          !enteredRoomRef.current
+        ) {
           enteredRoomRef.current = true;
           callbacks.onGalleryProgress?.(1);
           callbacks.onGalleryComplete?.();
@@ -734,6 +761,7 @@ interface ExperienceCanvasProps {
   walkInputRef: React.MutableRefObject<WalkInput>;
   focusedFrameIndex: number | null;
   onSetFocusedFrameIndex: (idx: number | null) => void;
+  replayNonce: number;
 }
 
 export const ExperienceCanvas: React.FC<ExperienceCanvasProps> = (props) => {

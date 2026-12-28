@@ -43,7 +43,6 @@ class ExperienceAudioEngine {
     const el = new Audio();
     el.loop = true;
     el.preload = 'auto';
-    el.crossOrigin = 'anonymous';
     el.volume = 0;
     return el;
   }

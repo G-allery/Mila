@@ -149,6 +149,13 @@ export async function loadExperienceBundle(draftPreview = false): Promise<Experi
         ]);
 
       const settings = (settingsRes.data as ExperienceSettings | null) || DEFAULT_SETTINGS;
+      if (settingsRes.error) console.warn('[CMS] settings error:', settingsRes.error.message);
+      if (textsRes.error) console.warn('[CMS] text_entries error:', textsRes.error.message);
+      if (photosRes.error) console.warn('[CMS] gallery_photos error:', photosRes.error.message);
+      if (lettersRes.error) console.warn('[CMS] letters error:', lettersRes.error.message);
+      if (tracksRes.error) console.warn('[CMS] music_tracks error:', tracksRes.error.message);
+      if (sceneAudioRes.error) console.warn('[CMS] scene_audio error:', sceneAudioRes.error.message);
+      if (sfxRes.error) console.warn('[CMS] sound_effects error:', sfxRes.error.message);
       const textEntries = (textsRes.data as TextEntry[] | null)?.length
         ? (textsRes.data as TextEntry[])
         : DEFAULT_TEXT_ENTRIES;
@@ -267,6 +274,14 @@ export async function getDashboardStats(): Promise<DashboardStats> {
 // -----------------------------------------------------------------------------
 // SETTINGS
 // -----------------------------------------------------------------------------
+function broadcastCmsUpdate() {
+  try {
+    localStorage.setItem('mark_milly_last_update', String(Date.now()));
+  } catch {
+    // ignore
+  }
+}
+
 export async function saveSettings(patch: Partial<ExperienceSettings>): Promise<ExperienceSettings> {
   const now = new Date().toISOString();
   const sb = getSupabase();
@@ -277,11 +292,13 @@ export async function saveSettings(patch: Partial<ExperienceSettings>): Promise<
       .select('*')
       .single();
     if (error) throw new Error(error.message);
+    broadcastCmsUpdate();
     return data as ExperienceSettings;
   }
   const state = await loadLocalState();
   state.settings = { ...state.settings, ...patch, updated_at: now };
   await saveLocalState(state);
+  broadcastCmsUpdate();
   return state.settings;
 }
 
@@ -829,6 +846,7 @@ export async function setActiveMusicTrack(trackId: string | null): Promise<void>
       .from('experience_settings')
       .update({ active_music_track_id: trackId, updated_at: now })
       .eq('id', 'default');
+    broadcastCmsUpdate();
     return;
   }
   const state = await loadLocalState();
@@ -838,6 +856,7 @@ export async function setActiveMusicTrack(trackId: string | null): Promise<void>
   state.settings.active_music_track_id = trackId;
   state.settings.updated_at = now;
   await saveLocalState(state);
+  broadcastCmsUpdate();
 }
 
 export async function deleteMusicTrack(track: MusicTrack): Promise<void> {
