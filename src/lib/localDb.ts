@@ -51,6 +51,10 @@ function defaultState(): LocalCmsState {
 let dbPromise: Promise<IDBDatabase> | null = null;
 const blobUrlCache = new Map<string, string>();
 
+function resetDbConnection() {
+  dbPromise = null;
+}
+
 function openDb(): Promise<IDBDatabase> {
   if (dbPromise) return dbPromise;
   dbPromise = new Promise((resolve, reject) => {
@@ -64,20 +68,60 @@ function openDb(): Promise<IDBDatabase> {
         db.createObjectStore(STATE_STORE);
       }
     };
-    req.onsuccess = () => resolve(req.result);
-    req.onerror = () => reject(req.error);
+    req.onsuccess = () => {
+      const db = req.result;
+      db.onclose = resetDbConnection;
+      db.onversionchange = () => {
+        try {
+          db.close();
+        } catch {
+          // ignore
+        }
+        resetDbConnection();
+      };
+      resolve(db);
+    };
+    req.onerror = () => {
+      resetDbConnection();
+      reject(req.error);
+    };
+    req.onblocked = () => {
+      resetDbConnection();
+    };
   });
   return dbPromise;
 }
 
+// Auto-reopen IndexedDB connection cleanly if browser closed it in the background
+async function withDb<T>(fn: (db: IDBDatabase) => Promise<T>): Promise<T> {
+  try {
+    const db = await openDb();
+    return await fn(db);
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    if (
+      msg.includes('closing') ||
+      msg.includes('InvalidStateError') ||
+      msg.includes('closed')
+    ) {
+      resetDbConnection();
+      const db = await openDb();
+      return await fn(db);
+    }
+    throw err;
+  }
+}
+
 export async function putLocalBlob(key: string, blob: Blob): Promise<string> {
-  const db = await openDb();
-  await new Promise<void>((resolve, reject) => {
-    const tx = db.transaction(BLOB_STORE, 'readwrite');
-    tx.objectStore(BLOB_STORE).put(blob, key);
-    tx.oncomplete = () => resolve();
-    tx.onerror = () => reject(tx.error);
-  });
+  await withDb(
+    (db) =>
+      new Promise<void>((resolve, reject) => {
+        const tx = db.transaction(BLOB_STORE, 'readwrite');
+        tx.objectStore(BLOB_STORE).put(blob, key);
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => reject(tx.error);
+      })
+  );
   const oldUrl = blobUrlCache.get(key);
   if (oldUrl) URL.revokeObjectURL(oldUrl);
   const url = URL.createObjectURL(blob);
@@ -88,13 +132,15 @@ export async function putLocalBlob(key: string, blob: Blob): Promise<string> {
 export async function getLocalBlobUrl(key: string): Promise<string | null> {
   const cached = blobUrlCache.get(key);
   if (cached) return cached;
-  const db = await openDb();
-  const blob = await new Promise<Blob | undefined>((resolve, reject) => {
-    const tx = db.transaction(BLOB_STORE, 'readonly');
-    const req = tx.objectStore(BLOB_STORE).get(key);
-    req.onsuccess = () => resolve(req.result as Blob | undefined);
-    req.onerror = () => reject(req.error);
-  });
+  const blob = await withDb(
+    (db) =>
+      new Promise<Blob | undefined>((resolve, reject) => {
+        const tx = db.transaction(BLOB_STORE, 'readonly');
+        const req = tx.objectStore(BLOB_STORE).get(key);
+        req.onsuccess = () => resolve(req.result as Blob | undefined);
+        req.onerror = () => reject(req.error);
+      })
+  );
   if (!blob) return null;
   const url = URL.createObjectURL(blob);
   blobUrlCache.set(key, url);
@@ -102,13 +148,15 @@ export async function getLocalBlobUrl(key: string): Promise<string | null> {
 }
 
 export async function deleteLocalBlob(key: string): Promise<void> {
-  const db = await openDb();
-  await new Promise<void>((resolve, reject) => {
-    const tx = db.transaction(BLOB_STORE, 'readwrite');
-    tx.objectStore(BLOB_STORE).delete(key);
-    tx.oncomplete = () => resolve();
-    tx.onerror = () => reject(tx.error);
-  });
+  await withDb(
+    (db) =>
+      new Promise<void>((resolve, reject) => {
+        const tx = db.transaction(BLOB_STORE, 'readwrite');
+        tx.objectStore(BLOB_STORE).delete(key);
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => reject(tx.error);
+      })
+  );
   const oldUrl = blobUrlCache.get(key);
   if (oldUrl) {
     URL.revokeObjectURL(oldUrl);
@@ -118,26 +166,26 @@ export async function deleteLocalBlob(key: string): Promise<void> {
 
 export async function loadLocalState(): Promise<LocalCmsState> {
   try {
-    const db = await openDb();
-    const raw = await new Promise<LocalCmsState | undefined>((resolve, reject) => {
-      const tx = db.transaction(STATE_STORE, 'readonly');
-      const req = tx.objectStore(STATE_STORE).get(STATE_KEY);
-      req.onsuccess = () => resolve(req.result as LocalCmsState | undefined);
-      req.onerror = () => reject(req.error);
-    });
+    const raw = await withDb(
+      (db) =>
+        new Promise<LocalCmsState | undefined>((resolve, reject) => {
+          const tx = db.transaction(STATE_STORE, 'readonly');
+          const req = tx.objectStore(STATE_STORE).get(STATE_KEY);
+          req.onsuccess = () => resolve(req.result as LocalCmsState | undefined);
+          req.onerror = () => reject(req.error);
+        })
+    );
     if (!raw) {
       const fresh = defaultState();
       await saveLocalState(fresh);
       return fresh;
     }
-    // Ensure any newly introduced default text entries or sfx exist
     const textMap = new Map(raw.textEntries.map((t) => [t.key, t]));
     for (const def of DEFAULT_TEXT_ENTRIES) {
       if (!textMap.has(def.key)) textMap.set(def.key, { ...def });
     }
     raw.textEntries = Array.from(textMap.values()).sort((a, b) => a.display_order - b.display_order);
 
-    // Rehydrate blob URLs for local media
     for (const p of raw.photos) {
       if (p.image_path.startsWith('local:')) {
         const u = await getLocalBlobUrl(p.image_path);
@@ -167,14 +215,15 @@ export async function loadLocalState(): Promise<LocalCmsState> {
 }
 
 export async function saveLocalState(state: LocalCmsState): Promise<void> {
-  const db = await openDb();
-  await new Promise<void>((resolve, reject) => {
-    const tx = db.transaction(STATE_STORE, 'readwrite');
-    tx.objectStore(STATE_STORE).put(state, STATE_KEY);
-    tx.oncomplete = () => resolve();
-    tx.onerror = () => reject(tx.error);
-  });
-  // Notify other tabs / preview listener
+  await withDb(
+    (db) =>
+      new Promise<void>((resolve, reject) => {
+        const tx = db.transaction(STATE_STORE, 'readwrite');
+        tx.objectStore(STATE_STORE).put(state, STATE_KEY);
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => reject(tx.error);
+      })
+  );
   try {
     localStorage.setItem('mark_milly_last_update', String(Date.now()));
   } catch {
