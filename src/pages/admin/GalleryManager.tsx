@@ -33,6 +33,7 @@ export const GalleryManager: React.FC<GalleryManagerProps> = ({ onNotify }) => {
   const [previewPhoto, setPreviewPhoto] = useState<GalleryPhoto | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<GalleryPhoto | null>(null);
   const [editingMeta, setEditingMeta] = useState<Record<string, { title: string; caption: string }>>({});
+  const [orderInputs, setOrderInputs] = useState<Record<string, string>>({});
   const replaceInputRef = useRef<HTMLInputElement | null>(null);
   const [replaceId, setReplaceId] = useState<string | null>(null);
 
@@ -40,10 +41,13 @@ export const GalleryManager: React.FC<GalleryManagerProps> = ({ onNotify }) => {
     const bundle = await loadExperienceBundle(true);
     setPhotos(bundle.photos);
     const meta: Record<string, { title: string; caption: string }> = {};
-    for (const p of bundle.photos) {
+    const ord: Record<string, string> = {};
+    bundle.photos.forEach((p, idx) => {
       meta[p.id] = { title: p.title, caption: p.caption };
-    }
+      ord[p.id] = String(idx + 1);
+    });
     setEditingMeta(meta);
+    setOrderInputs(ord);
   };
 
   useEffect(() => {
@@ -125,9 +129,43 @@ export const GalleryManager: React.FC<GalleryManagerProps> = ({ onNotify }) => {
     next.splice(targetIdx, 0, moved);
     setPhotos(next);
     setDragIndex(null);
+    const ord: Record<string, string> = {};
+    next.forEach((p, i) => {
+      ord[p.id] = String(i + 1);
+    });
+    setOrderInputs(ord);
     try {
       await reorderGalleryPhotos(next.map((p) => p.id));
       onNotify('Gallery order updated!', 'success');
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : 'Reorder failed.', 'error');
+      await reload();
+    }
+  };
+
+  const handleMoveToNumber = async (photoId: string, currentIdx: number) => {
+    const raw = parseInt(orderInputs[photoId] ?? '', 10);
+    if (!Number.isFinite(raw)) {
+      setOrderInputs((prev) => ({ ...prev, [photoId]: String(currentIdx + 1) }));
+      return;
+    }
+    const targetIdx = Math.max(0, Math.min(photos.length - 1, raw - 1));
+    if (targetIdx === currentIdx) {
+      setOrderInputs((prev) => ({ ...prev, [photoId]: String(currentIdx + 1) }));
+      return;
+    }
+    const next = [...photos];
+    const [moved] = next.splice(currentIdx, 1);
+    next.splice(targetIdx, 0, moved);
+    setPhotos(next);
+    const ord: Record<string, string> = {};
+    next.forEach((p, i) => {
+      ord[p.id] = String(i + 1);
+    });
+    setOrderInputs(ord);
+    try {
+      await reorderGalleryPhotos(next.map((p) => p.id));
+      onNotify(`Moved "${moved.title}" to frame #${targetIdx + 1}!`, 'success');
     } catch (err) {
       onNotify(err instanceof Error ? err.message : 'Reorder failed.', 'error');
       await reload();
@@ -181,6 +219,12 @@ export const GalleryManager: React.FC<GalleryManagerProps> = ({ onNotify }) => {
         onChange={handleReplaceFile}
       />
 
+      {photos.length > 0 && (
+        <div className="rounded-xl border border-gold-400/20 bg-burgundy-900/60 px-4 py-2.5 text-xs text-cream-200/80">
+          Tip: Enter a frame number (<strong className="text-gold-200">1–{photos.length}</strong>) on any item and press Enter (or tap Set) to move it immediately — or drag cards. The last frame in the aisle is the locked secret frame.
+        </div>
+      )}
+
       {photos.length === 0 ? (
         <div className="flex flex-col items-center justify-center rounded-3xl border border-dashed border-gold-400/35 bg-burgundy-900/50 px-6 py-16 text-center">
           <ImagePlus className="h-10 w-10 text-gold-300/75" />
@@ -205,43 +249,76 @@ export const GalleryManager: React.FC<GalleryManagerProps> = ({ onNotify }) => {
                   dragIndex === idx ? 'border-gold-300 opacity-70' : 'border-gold-400/25 hover:border-gold-400/50'
                 }`}
               >
-                {/* Drag handle + thumbnail */}
-                <div className="flex items-start gap-2 shrink-0">
-                  <div
-                    className="cursor-grab pt-1 text-gold-300/60 hover:text-gold-200 active:cursor-grabbing"
-                    title="Drag to reorder"
-                  >
-                    <GripVertical className="h-5 w-5" />
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => setPreviewPhoto(photo)}
-                    className="group relative h-28 w-28 overflow-hidden rounded-xl border border-gold-400/35 bg-burgundy-950"
-                  >
-                    {isVideoMediaUrl(photo.image_url, photo.media_type, photo.image_path) &&
-                    !photo.thumbnail_url ? (
-                      <video
-                        src={photo.image_url}
-                        muted
-                        playsInline
-                        className="h-full w-full object-cover"
-                      />
-                    ) : (
-                      <img
-                        src={photo.thumbnail_url || photo.image_url}
-                        alt={photo.title}
-                        className="h-full w-full object-cover transition group-hover:scale-105"
-                      />
-                    )}
-                    <span className="absolute left-1.5 top-1.5 rounded bg-burgundy-950/85 px-1.5 py-0.5 text-[10px] font-semibold text-gold-200">
-                      #{idx + 1}
-                    </span>
-                    {isVideoMediaUrl(photo.image_url, photo.media_type, photo.image_path) && (
-                      <span className="absolute bottom-1.5 right-1.5 rounded bg-gold-400 px-1.5 py-0.5 text-[9px] font-bold text-burgundy-950">
-                        VIDEO
+                {/* Drag handle + thumbnail + frame number editor */}
+                <div className="flex flex-col items-center gap-2 shrink-0">
+                  <div className="flex items-start gap-2">
+                    <div
+                      className="cursor-grab pt-1 text-gold-300/60 hover:text-gold-200 active:cursor-grabbing"
+                      title="Drag to reorder"
+                    >
+                      <GripVertical className="h-5 w-5" />
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setPreviewPhoto(photo)}
+                      className="group relative h-28 w-28 overflow-hidden rounded-xl border border-gold-400/35 bg-burgundy-950"
+                    >
+                      {isVideoMediaUrl(photo.image_url, photo.media_type, photo.image_path) &&
+                      !photo.thumbnail_url ? (
+                        <video
+                          src={photo.image_url}
+                          muted
+                          playsInline
+                          className="h-full w-full object-cover"
+                        />
+                      ) : (
+                        <img
+                          src={photo.thumbnail_url || photo.image_url}
+                          alt={photo.title}
+                          className="h-full w-full object-cover transition group-hover:scale-105"
+                        />
+                      )}
+                      <span className="absolute left-1.5 top-1.5 rounded bg-burgundy-950/85 px-1.5 py-0.5 text-[10px] font-semibold text-gold-200">
+                        #{idx + 1}
                       </span>
-                    )}
-                  </button>
+                      {isVideoMediaUrl(photo.image_url, photo.media_type, photo.image_path) && (
+                        <span className="absolute bottom-1.5 right-1.5 rounded bg-gold-400 px-1.5 py-0.5 text-[9px] font-bold text-burgundy-950">
+                          VIDEO
+                        </span>
+                      )}
+                    </button>
+                  </div>
+
+                  {/* Direct frame-number input for effortless ordering on phone & desktop */}
+                  <div className="flex items-center gap-1.5 pl-6">
+                    <span className="text-[10px] font-semibold uppercase tracking-wider text-gold-200/75">
+                      #
+                    </span>
+                    <input
+                      type="number"
+                      min={1}
+                      max={photos.length}
+                      value={orderInputs[photo.id] ?? String(idx + 1)}
+                      onChange={(e) =>
+                        setOrderInputs((prev) => ({ ...prev, [photo.id]: e.target.value }))
+                      }
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          e.preventDefault();
+                          void handleMoveToNumber(photo.id, idx);
+                        }
+                      }}
+                      aria-label={`Frame position for ${photo.title}`}
+                      className="w-14 rounded-lg border border-gold-400/35 bg-burgundy-950 px-2 py-1 text-center font-sans text-xs font-semibold tabular-nums text-gold-100 focus:border-gold-300 focus:outline-none"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => void handleMoveToNumber(photo.id, idx)}
+                      className="rounded-lg border border-gold-400/40 bg-gold-400/20 px-2 py-1 text-[10px] font-semibold text-gold-200 transition hover:bg-gold-400/35 active:scale-95"
+                    >
+                      Set
+                    </button>
+                  </div>
                 </div>
 
                 {/* Metadata & actions */}
