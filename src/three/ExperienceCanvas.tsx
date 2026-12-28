@@ -50,6 +50,8 @@ interface DirectorProps {
   focusedFrameIndex: number | null;
   onSetFocusedFrameIndex: (idx: number | null) => void;
   replayNonce: number;
+  secretUnlocked: boolean;
+  onRequestUnlockSecret: () => void;
 }
 
 const SceneDirector: React.FC<DirectorProps> = ({
@@ -63,6 +65,8 @@ const SceneDirector: React.FC<DirectorProps> = ({
   focusedFrameIndex,
   onSetFocusedFrameIndex,
   replayNonce,
+  secretUnlocked,
+  onRequestUnlockSecret,
 }) => {
   const { camera, scene: threeScene, gl } = useThree();
   const metrics = useMemo(() => getGalleryMetrics(photos.length), [photos.length]);
@@ -675,13 +679,18 @@ const SceneDirector: React.FC<DirectorProps> = ({
         photos={photos}
         activePhotoIndex={activePhotoIndex}
         focusedPhotoIndex={focusedFrameIndex ?? -1}
+        secretUnlocked={secretUnlocked}
         fallbackTitle={fallbackGalleryTitle}
         isFinale={isFinale}
         isMobile={isMobile}
         onSelectFrame={
           scene === 'gallery'
             ? (slot) => {
-                onSetFocusedFrameIndex(slot.index);
+                if (slot.isSecret && !secretUnlocked) {
+                  onRequestUnlockSecret();
+                } else {
+                  onSetFocusedFrameIndex(slot.index);
+                }
               }
             : undefined
         }
@@ -762,6 +771,8 @@ interface ExperienceCanvasProps {
   focusedFrameIndex: number | null;
   onSetFocusedFrameIndex: (idx: number | null) => void;
   replayNonce: number;
+  secretUnlocked: boolean;
+  onRequestUnlockSecret: () => void;
 }
 
 export const ExperienceCanvas: React.FC<ExperienceCanvasProps> = (props) => {

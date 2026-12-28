@@ -26,9 +26,13 @@ import type {
   TextEntry,
 } from '../types/cms';
 import {
+  captureVideoThumbnail,
+  isVideoFile,
+  isVideoMediaUrl,
   optimizeGalleryImage,
   probeAudioDuration,
   validateAudioFile,
+  validateVideoFile,
 } from './imageOptimize';
 import {
   deleteLocalBlob,
@@ -159,15 +163,19 @@ export async function loadExperienceBundle(draftPreview = false): Promise<Experi
       const textEntries = (textsRes.data as TextEntry[] | null)?.length
         ? (textsRes.data as TextEntry[])
         : DEFAULT_TEXT_ENTRIES;
-      const photos = ((photosRes.data as GalleryPhoto[] | null) || []).map((p) =>
-        draftPreview
+      const photos = ((photosRes.data as GalleryPhoto[] | null) || []).map((p) => {
+        const inferredType: 'image' | 'video' = isVideoMediaUrl(p.image_url, p.media_type, p.image_path)
+          ? 'video'
+          : 'image';
+        return draftPreview
           ? {
               ...p,
+              media_type: inferredType,
               title: p.draft_title ?? p.title,
               caption: p.draft_caption ?? p.caption,
             }
-          : p
-      );
+          : { ...p, media_type: inferredType };
+      });
       const letters = (lettersRes.data as Letter[] | null)?.length
         ? (lettersRes.data as Letter[])
         : DEFAULT_LETTERS;
@@ -392,14 +400,108 @@ export async function uploadGalleryPhoto(
   caption?: string,
   publishImmediately = true
 ): Promise<GalleryPhoto> {
-  const opt = await optimizeGalleryImage(file);
   const now = new Date().toISOString();
   const id = uid();
   const baseName = file.name.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ').trim();
   const finalTitle = title?.trim() || baseName || 'Untitled Memory';
   const finalCaption = caption?.trim() || '';
+  const isVid = isVideoFile(file);
 
   const sb = getSupabase();
+
+  if (isVid) {
+    const vErr = validateVideoFile(file);
+    if (vErr) throw new Error(vErr);
+    const ext = (file.name.split('.').pop() || 'mp4').toLowerCase();
+    const mimeType = file.type || (ext === 'webm' ? 'video/webm' : ext === 'mov' ? 'video/quicktime' : 'video/mp4');
+    const thumb = await captureVideoThumbnail(file);
+
+    if (sb) {
+      const fullPath = `videos/${id}.${ext}`;
+      const up1 = await sb.storage
+        .from('gallery')
+        .upload(fullPath, file, { contentType: mimeType, upsert: true });
+      if (up1.error) throw new Error(up1.error.message);
+      const imageUrl = sb.storage.from('gallery').getPublicUrl(fullPath).data.publicUrl;
+
+      let thumbPath: string | null = null;
+      let thumbUrl: string | null = null;
+      if (thumb.blob) {
+        thumbPath = `thumbs/${id}.jpg`;
+        const up2 = await sb.storage
+          .from('gallery')
+          .upload(thumbPath, thumb.blob, { contentType: 'image/jpeg', upsert: true });
+        if (!up2.error) {
+          thumbUrl = sb.storage.from('gallery').getPublicUrl(thumbPath).data.publicUrl;
+        }
+      }
+
+      const { data: existing } = await sb
+        .from('gallery_photos')
+        .select('display_order')
+        .order('display_order', { ascending: false })
+        .limit(1);
+      const nextOrder = ((existing?.[0]?.display_order as number | undefined) ?? -1) + 1;
+
+      const { data, error } = await sb
+        .from('gallery_photos')
+        .insert({
+          id,
+          title: finalTitle,
+          caption: finalCaption,
+          draft_title: finalTitle,
+          draft_caption: finalCaption,
+          image_path: fullPath,
+          image_url: imageUrl,
+          thumbnail_path: thumbPath,
+          thumbnail_url: thumbUrl,
+          width: thumb.width,
+          height: thumb.height,
+          file_size_bytes: file.size,
+          display_order: nextOrder,
+          is_published: publishImmediately,
+        })
+        .select('*')
+        .single();
+      if (error) throw new Error(error.message);
+      broadcastCmsUpdate();
+      return { ...(data as GalleryPhoto), media_type: 'video' };
+    }
+
+    const fullKey = `local:video:${id}`;
+    const thumbKey = thumb.blob ? `local:thumb:${id}` : null;
+    const imageUrl = await putLocalBlob(fullKey, file);
+    const thumbUrl = thumb.blob && thumbKey ? await putLocalBlob(thumbKey, thumb.blob) : null;
+    const state = await loadLocalState();
+    const nextOrder = state.photos.reduce((m, p) => Math.max(m, p.display_order), -1) + 1;
+    const photo: GalleryPhoto = {
+      id,
+      title: finalTitle,
+      caption: finalCaption,
+      draft_title: finalTitle,
+      draft_caption: finalCaption,
+      image_path: fullKey,
+      image_url: imageUrl,
+      thumbnail_path: thumbKey,
+      thumbnail_url: thumbUrl,
+      media_type: 'video',
+      width: thumb.width,
+      height: thumb.height,
+      file_size_bytes: file.size,
+      display_order: nextOrder,
+      is_published: publishImmediately,
+      created_at: now,
+      updated_at: now,
+    };
+    state.photos.push(photo);
+    state.settings.updated_at = now;
+    await saveLocalState(state);
+    broadcastCmsUpdate();
+    return photo;
+  }
+
+  const opt = await optimizeGalleryImage(file);
+
   if (sb) {
     const fullPath = `photos/${id}.${opt.extension}`;
     const thumbPath = `thumbs/${id}.${opt.extension}`;

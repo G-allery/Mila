@@ -2,13 +2,17 @@ import React, { useMemo } from 'react';
 import { MeshReflectorMaterial } from '@react-three/drei';
 import * as THREE from 'three';
 import type { GalleryPhoto } from '../types/cms';
+import { isVideoMediaUrl } from '../lib/imageOptimize';
 import { PhotoFrame3D } from './PhotoFrame3D';
 
 export const HALL_WIDTH = 8.4;
 export const HALL_HEIGHT = 5.8;
 export const PHOTO_SPACING = 4.9;
 export const GALLERY_START_Z = 6.5;
-export const MIN_PICTURE_FRAMES = 15;
+export const MIN_PICTURE_FRAMES = 16;
+export const SECRET_FRAME_INDEX = 15; // Memory #16 (0-indexed)
+export const SECRET_FRAME_PIN = '7924';
+export const SECRET_FRAME_HINT = 'when it all began';
 
 export const ROOM_WIDTH = 9.4;
 export const ROOM_DEPTH = 10.6;
@@ -44,6 +48,7 @@ export function getGalleryMetrics(photoCount: number) {
 export interface GalleryFrameSlot {
   key: string;
   url?: string;
+  mediaType?: 'image' | 'video';
   title: string;
   caption: string;
   x: number;
@@ -51,22 +56,33 @@ export interface GalleryFrameSlot {
   z: number;
   index: number;
   slotNumber: number;
+  isSecret?: boolean;
 }
 
 export function buildFrameSlots(photos: GalleryPhoto[], fallbackTitle: string): GalleryFrameSlot[] {
   const total = Math.max(MIN_PICTURE_FRAMES, photos.length);
   return Array.from({ length: total }, (_, idx) => {
     const p = photos[idx];
+    const isSecret = idx === SECRET_FRAME_INDEX;
+    const isVid = p ? isVideoMediaUrl(p.image_url, p.media_type, p.image_path) : false;
     return {
       key: p ? p.id : `slot-${idx + 1}`,
       url: p?.image_url,
-      title: p?.title || `${fallbackTitle} #${idx + 1}`,
-      caption: p?.caption || (p ? '' : 'Upload a favorite photo in the admin dashboard to display it here.'),
+      mediaType: isVid ? 'video' : 'image',
+      title: p?.title || (isSecret ? 'Secret Memory #16' : `${fallbackTitle} #${idx + 1}`),
+      caption:
+        p?.caption ||
+        (isSecret
+          ? 'Unlocked — the moment it all began ❤️'
+          : p
+          ? ''
+          : 'Upload a favorite photo or video in the admin dashboard to display it here.'),
       x: idx % 2 === 0 ? -HALL_WIDTH / 2 + 0.14 : HALL_WIDTH / 2 - 0.14,
       rotY: idx % 2 === 0 ? Math.PI / 2 : -Math.PI / 2,
       z: GALLERY_START_Z + idx * PHOTO_SPACING,
       index: idx,
       slotNumber: idx + 1,
+      isSecret,
     };
   });
 }
@@ -75,6 +91,7 @@ interface GalleryEnvironmentProps {
   photos: GalleryPhoto[];
   activePhotoIndex: number;
   focusedPhotoIndex: number;
+  secretUnlocked: boolean;
   fallbackTitle: string;
   isFinale: boolean;
   isMobile: boolean;
@@ -85,6 +102,7 @@ export const GalleryEnvironment: React.FC<GalleryEnvironmentProps> = ({
   photos,
   activePhotoIndex,
   focusedPhotoIndex,
+  secretUnlocked,
   fallbackTitle,
   isFinale,
   isMobile,
@@ -400,17 +418,20 @@ export const GalleryEnvironment: React.FC<GalleryEnvironmentProps> = ({
         <meshStandardMaterial color="#c99f32" roughness={0.38} metalness={0.78} />
       </mesh>
 
-      {/* Dynamic Gold-Framed Photographs along the long aisle (minimum 15 clickable frames) */}
+      {/* Dynamic Gold-Framed Photographs along the long aisle (Memory #16 is a special locked golden frame!) */}
       {frameSlots.map((slot) => (
         <PhotoFrame3D
           key={slot.key}
-          imageUrl={slot.url}
+          imageUrl={slot.isSecret && !secretUnlocked ? undefined : slot.url}
+          mediaType={slot.mediaType}
           position={[slot.x, 2.15, slot.z]}
           rotationY={slot.rotY}
           active={activePhotoIndex === slot.index}
           focused={focusedPhotoIndex === slot.index}
           fallbackLabel={slot.title}
-          slotNumber={slot.url ? undefined : slot.slotNumber}
+          slotNumber={slot.url && !(slot.isSecret && !secretUnlocked) ? undefined : slot.slotNumber}
+          isSecret={slot.isSecret}
+          isLocked={Boolean(slot.isSecret && !secretUnlocked)}
           onSelect={onSelectFrame ? () => onSelectFrame(slot) : undefined}
         />
       ))}

@@ -73,6 +73,7 @@ export interface GalleryPhoto {
   image_url: string;
   thumbnail_path: string | null;
   thumbnail_url: string | null;
+  media_type?: 'image' | 'video';
   width: number | null;
   height: number | null;
   file_size_bytes: number | null;

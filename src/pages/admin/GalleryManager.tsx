@@ -17,7 +17,7 @@ import {
   updateGalleryPhoto,
   uploadGalleryPhoto,
 } from '../../lib/repository';
-import { formatBytes } from '../../lib/imageOptimize';
+import { formatBytes, isVideoMediaUrl } from '../../lib/imageOptimize';
 import type { GalleryPhoto } from '../../types/cms';
 import { ConfirmDialog } from '../../components/ConfirmDialog';
 
@@ -158,11 +158,11 @@ export const GalleryManager: React.FC<GalleryManagerProps> = ({ onNotify }) => {
 
         <label className="inline-flex cursor-pointer items-center gap-2 rounded-xl bg-gradient-to-b from-gold-300 to-gold-500 px-5 py-2.5 text-xs font-semibold text-burgundy-950 shadow-gold transition hover:brightness-105">
           <ImagePlus className="h-4 w-4" />
-          <span>{uploading ? uploadStatus || 'Uploading...' : 'Upload Photos'}</span>
+          <span>{uploading ? uploadStatus || 'Uploading...' : 'Upload Photos / Videos'}</span>
           <input
             type="file"
             multiple
-            accept="image/jpeg,image/jpg,image/png,image/webp"
+            accept="image/jpeg,image/jpg,image/png,image/webp,video/mp4,video/webm,video/quicktime,.mp4,.webm,.mov"
             className="hidden"
             disabled={uploading}
             onChange={(e) => {
@@ -218,14 +218,29 @@ export const GalleryManager: React.FC<GalleryManagerProps> = ({ onNotify }) => {
                     onClick={() => setPreviewPhoto(photo)}
                     className="group relative h-28 w-28 overflow-hidden rounded-xl border border-gold-400/35 bg-burgundy-950"
                   >
-                    <img
-                      src={photo.thumbnail_url || photo.image_url}
-                      alt={photo.title}
-                      className="h-full w-full object-cover transition group-hover:scale-105"
-                    />
+                    {isVideoMediaUrl(photo.image_url, photo.media_type, photo.image_path) &&
+                    !photo.thumbnail_url ? (
+                      <video
+                        src={photo.image_url}
+                        muted
+                        playsInline
+                        className="h-full w-full object-cover"
+                      />
+                    ) : (
+                      <img
+                        src={photo.thumbnail_url || photo.image_url}
+                        alt={photo.title}
+                        className="h-full w-full object-cover transition group-hover:scale-105"
+                      />
+                    )}
                     <span className="absolute left-1.5 top-1.5 rounded bg-burgundy-950/85 px-1.5 py-0.5 text-[10px] font-semibold text-gold-200">
                       #{idx + 1}
                     </span>
+                    {isVideoMediaUrl(photo.image_url, photo.media_type, photo.image_path) && (
+                      <span className="absolute bottom-1.5 right-1.5 rounded bg-gold-400 px-1.5 py-0.5 text-[9px] font-bold text-burgundy-950">
+                        VIDEO
+                      </span>
+                    )}
                   </button>
                 </div>
 
@@ -332,11 +347,21 @@ export const GalleryManager: React.FC<GalleryManagerProps> = ({ onNotify }) => {
             >
               <X className="h-4 w-4" />
             </button>
-            <img
-              src={previewPhoto.image_url}
-              alt={previewPhoto.title}
-              className="max-h-[75vh] w-auto rounded-xl object-contain"
-            />
+            {isVideoMediaUrl(previewPhoto.image_url, previewPhoto.media_type, previewPhoto.image_path) ? (
+              <video
+                src={previewPhoto.image_url}
+                controls
+                autoPlay
+                playsInline
+                className="max-h-[75vh] w-auto rounded-xl"
+              />
+            ) : (
+              <img
+                src={previewPhoto.image_url}
+                alt={previewPhoto.title}
+                className="max-h-[75vh] w-auto rounded-xl object-contain"
+              />
+            )}
             <div className="px-2 pt-3">
               <p className="font-display text-xl text-cream-50">{previewPhoto.title}</p>
               {previewPhoto.caption && (

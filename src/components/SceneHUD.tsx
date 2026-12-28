@@ -201,40 +201,55 @@ export const SceneHUD: React.FC<SceneHUDProps> = ({
     );
   }
 
-  // SCENE 2 — GALLERY (supports persistent click-to-focus photo mode + clean top caption)
+  // SCENE 2 — GALLERY (supports persistent click-to-focus photo/video mode + clean top caption)
   if (scene === 'gallery') {
     if (focusedFrame) {
+      const isFocusedVideo = Boolean(focusedFrame.url && focusedFrame.mediaType === 'video');
       return (
-        <div className="pointer-events-none fixed inset-0 z-30 flex flex-col justify-between p-4 sm:p-7 safe-area-pad">
+        <div className="pointer-events-none fixed inset-0 z-30 flex flex-col justify-between p-3 sm:p-7 safe-area-pad">
           <div className="flex items-center justify-between">
-            <span className="rounded-full border border-gold-400/45 bg-burgundy-950/80 px-3.5 py-1 text-[11px] font-semibold uppercase tracking-[0.24em] text-gold-200 backdrop-blur-md">
-              Memory {focusedFrame.slotNumber} / {totalFrameSlots}
+            <span className="rounded-full border border-gold-400/45 bg-burgundy-950/80 px-3.5 py-1 text-[10px] font-semibold uppercase tracking-[0.22em] text-gold-200 backdrop-blur-md sm:text-[11px]">
+              {focusedFrame.isSecret ? 'Secret Memory #16' : `Memory ${focusedFrame.slotNumber} / ${totalFrameSlots}`}
             </span>
             <button
               type="button"
               onClick={onExitFocus}
-              className="pointer-events-auto inline-flex items-center gap-1.5 rounded-full border border-gold-300/60 bg-burgundy-950/85 px-4 py-2 text-xs font-semibold text-gold-100 shadow-luxury backdrop-blur-md transition hover:bg-burgundy-900 active:scale-95"
+              className="pointer-events-auto inline-flex items-center gap-1.5 rounded-full border border-gold-300/60 bg-burgundy-950/85 px-3.5 py-1.5 text-xs font-semibold text-gold-100 shadow-luxury backdrop-blur-md transition hover:bg-burgundy-900 active:scale-95 sm:px-4 sm:py-2"
             >
               <X className="h-4 w-4 text-gold-300" />
               <span>Back to Gallery</span>
             </button>
           </div>
 
-          <div className="pointer-events-auto mx-auto flex w-full max-w-xl items-center justify-between gap-3 rounded-2xl border border-gold-400/50 bg-burgundy-950/85 px-5 py-3.5 shadow-luxury backdrop-blur-md">
+          {/* Crisp full playable video with sound when a focused frame contains a video! */}
+          {isFocusedVideo && (
+            <div className="pointer-events-auto my-auto flex items-center justify-center px-2">
+              <video
+                key={focusedFrame.url}
+                src={focusedFrame.url}
+                controls
+                autoPlay
+                playsInline
+                className="max-h-[58vh] w-auto max-w-[88vw] rounded-2xl border-2 border-gold-400/75 bg-black shadow-gold-lg"
+              />
+            </div>
+          )}
+
+          <div className="pointer-events-auto mx-auto flex w-full max-w-xl items-center justify-between gap-3 rounded-2xl border border-gold-400/50 bg-burgundy-950/85 px-4 py-2.5 shadow-luxury backdrop-blur-md sm:px-5 sm:py-3.5">
             <button
               type="button"
               onClick={onPrevPhoto}
               aria-label="Previous frame"
-              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-gold-400/40 bg-burgundy-900/80 text-gold-200 transition hover:border-gold-300 active:scale-95"
+              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-gold-400/40 bg-burgundy-900/80 text-gold-200 transition hover:border-gold-300 active:scale-95 sm:h-10 sm:w-10"
             >
-              <ChevronLeft className="h-5 w-5" />
+              <ChevronLeft className="h-4 w-4 sm:h-5 sm:w-5" />
             </button>
             <div className="min-w-0 flex-1 text-center">
-              <h3 className="truncate font-display text-2xl font-medium text-cream-50">
+              <h3 className="truncate font-display text-lg font-medium text-cream-50 sm:text-2xl">
                 {focusedFrame.title}
               </h3>
               {focusedFrame.caption && (
-                <p className="mt-1 text-xs leading-relaxed text-cream-200/85 sm:text-sm">
+                <p className="mt-0.5 text-[11px] leading-relaxed text-cream-200/85 sm:text-sm">
                   {focusedFrame.caption}
                 </p>
               )}
@@ -243,9 +258,9 @@ export const SceneHUD: React.FC<SceneHUDProps> = ({
               type="button"
               onClick={onNextPhoto}
               aria-label="Next frame"
-              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-gold-400/40 bg-burgundy-900/80 text-gold-200 transition hover:border-gold-300 active:scale-95"
+              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-gold-400/40 bg-burgundy-900/80 text-gold-200 transition hover:border-gold-300 active:scale-95 sm:h-10 sm:w-10"
             >
-              <ChevronRight className="h-5 w-5" />
+              <ChevronRight className="h-4 w-4 sm:h-5 sm:w-5" />
             </button>
           </div>
         </div>

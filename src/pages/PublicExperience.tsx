@@ -11,7 +11,14 @@ import { LoadingScreen } from '../components/LoadingScreen';
 import { AudioControl } from '../components/AudioControl';
 import { SceneHUD } from '../components/SceneHUD';
 import { WalkControls, type WalkInput } from '../components/WalkControls';
-import { MIN_PICTURE_FRAMES, type GalleryFrameSlot } from '../three/GalleryEnvironment';
+import { PinVaultModal } from '../components/PinVaultModal';
+import {
+  MIN_PICTURE_FRAMES,
+  SECRET_FRAME_HINT,
+  SECRET_FRAME_INDEX,
+  SECRET_FRAME_PIN,
+  type GalleryFrameSlot,
+} from '../three/GalleryEnvironment';
 
 interface PublicExperienceProps {
   draftPreview?: boolean;
@@ -72,6 +79,8 @@ export const PublicExperience: React.FC<PublicExperienceProps> = ({ draftPreview
   const [totalFrameSlots, setTotalFrameSlots] = useState(MIN_PICTURE_FRAMES);
   const [galleryProgress, setGalleryProgress] = useState(0);
   const [replayNonce, setReplayNonce] = useState(0);
+  const [secretUnlocked, setSecretUnlocked] = useState(false);
+  const [showPinVault, setShowPinVault] = useState(false);
   const [noCount, setNoCount] = useState(0);
   const walkInputRef = useRef<WalkInput>({ x: 0, y: 0 });
 
@@ -254,6 +263,8 @@ export const PublicExperience: React.FC<PublicExperienceProps> = ({ draftPreview
     setFocusedFrameIndex(null);
     setFocusedFrame(null);
     setGalleryProgress(0);
+    setSecretUnlocked(false);
+    setShowPinVault(false);
     walkInputRef.current.x = 0;
     walkInputRef.current.y = 0;
     setReplayNonce((n) => n + 1);
@@ -355,6 +366,11 @@ export const PublicExperience: React.FC<PublicExperienceProps> = ({ draftPreview
             focusedFrameIndex={focusedFrameIndex}
             onSetFocusedFrameIndex={setFocusedFrameIndex}
             replayNonce={replayNonce}
+            secretUnlocked={secretUnlocked}
+            onRequestUnlockSecret={() => {
+              audioEngine.playSfx('button_click');
+              setShowPinVault(true);
+            }}
           />
         </CanvasErrorBoundary>
       )}
@@ -415,14 +431,28 @@ export const PublicExperience: React.FC<PublicExperienceProps> = ({ draftPreview
         </div>
       )}
 
-      {/* Free-walk controls (joystick on the RIGHT!) — hidden while focusing on a photo */}
+      {/* Free-walk controls (joystick on the RIGHT!) — hidden while focusing or entering PIN */}
       {bundle && (
         <WalkControls
-          active={scene === 'gallery' && focusedFrameIndex === null}
+          active={scene === 'gallery' && focusedFrameIndex === null && !showPinVault}
           progressPct={galleryProgress}
           inputRef={walkInputRef}
         />
       )}
+
+      {/* Secret Memory #16 4-Digit PIN Vault (Hint: "when it all began", PIN: 7924) */}
+      <PinVaultModal
+        open={showPinVault}
+        hint={SECRET_FRAME_HINT}
+        correctPin={SECRET_FRAME_PIN}
+        onUnlock={() => {
+          audioEngine.playSfx('yes_celebration');
+          setSecretUnlocked(true);
+          setShowPinVault(false);
+          setFocusedFrameIndex(SECRET_FRAME_INDEX);
+        }}
+        onClose={() => setShowPinVault(false)}
+      />
 
       {/* Scene Overlays & Interactive Storytelling */}
       {bundle && (
@@ -440,12 +470,22 @@ export const PublicExperience: React.FC<PublicExperienceProps> = ({ draftPreview
           onAdvanceScene={handleAdvanceScene}
           onPrevPhoto={() => {
             if (focusedFrameIndex !== null) {
-              setFocusedFrameIndex((focusedFrameIndex - 1 + totalFrameSlots) % totalFrameSlots);
+              const target = (focusedFrameIndex - 1 + totalFrameSlots) % totalFrameSlots;
+              if (target === SECRET_FRAME_INDEX && !secretUnlocked) {
+                setShowPinVault(true);
+              } else {
+                setFocusedFrameIndex(target);
+              }
             }
           }}
           onNextPhoto={() => {
             if (focusedFrameIndex !== null) {
-              setFocusedFrameIndex((focusedFrameIndex + 1) % totalFrameSlots);
+              const target = (focusedFrameIndex + 1) % totalFrameSlots;
+              if (target === SECRET_FRAME_INDEX && !secretUnlocked) {
+                setShowPinVault(true);
+              } else {
+                setFocusedFrameIndex(target);
+              }
             }
           }}
           onExitFocus={() => setFocusedFrameIndex(null)}

@@ -3,7 +3,92 @@
 // and a lightweight 360px thumbnail for the admin dashboard.
 
 const ALLOWED_TYPES = ['image/jpeg', 'image/jpg', 'image/png', 'image/webp'];
-const MAX_INPUT_BYTES = 20 * 1024 * 1024; // 20 MB raw limit
+const ALLOWED_VIDEO_TYPES = ['video/mp4', 'video/webm', 'video/quicktime', 'video/x-m4v'];
+const MAX_INPUT_BYTES = 20 * 1024 * 1024; // 20 MB raw image limit
+const MAX_VIDEO_BYTES = 50 * 1024 * 1024; // 50 MB video limit
+
+export function isVideoFile(file: File): boolean {
+  const lower = file.name.toLowerCase();
+  return (
+    ALLOWED_VIDEO_TYPES.includes(file.type.toLowerCase()) ||
+    lower.endsWith('.mp4') ||
+    lower.endsWith('.webm') ||
+    lower.endsWith('.mov') ||
+    lower.endsWith('.m4v')
+  );
+}
+
+export function isVideoMediaUrl(url?: string, mediaType?: 'image' | 'video', path?: string): boolean {
+  if (mediaType === 'video') return true;
+  if (path && (path.includes('/videos/') || path.includes(':video:'))) return true;
+  if (!url) return false;
+  return /\.(mp4|webm|mov|m4v)(\?|$)/i.test(url);
+}
+
+export function validateVideoFile(file: File): string | null {
+  if (!isVideoFile(file)) {
+    return `Unsupported video format "${file.name}". Please upload MP4, WebM, or MOV.`;
+  }
+  if (file.size > MAX_VIDEO_BYTES) {
+    return `"${file.name}" exceeds the 50 MB video limit.`;
+  }
+  return null;
+}
+
+export async function captureVideoThumbnail(
+  file: File
+): Promise<{ blob: Blob | null; width: number | null; height: number | null }> {
+  return new Promise((resolve) => {
+    const url = URL.createObjectURL(file);
+    const video = document.createElement('video');
+    video.preload = 'metadata';
+    video.muted = true;
+    video.playsInline = true;
+    const cleanup = () => URL.revokeObjectURL(url);
+    const timer = window.setTimeout(() => {
+      cleanup();
+      resolve({ blob: null, width: null, height: null });
+    }, 5000);
+    video.onloadeddata = () => {
+      video.currentTime = Math.min(0.4, (video.duration || 1) * 0.1);
+    };
+    video.onseeked = () => {
+      window.clearTimeout(timer);
+      const vw = video.videoWidth || 640;
+      const vh = video.videoHeight || 360;
+      try {
+        const scale = Math.min(1, 420 / Math.max(vw, vh));
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.max(1, Math.round(vw * scale));
+        canvas.height = Math.max(1, Math.round(vh * scale));
+        const ctx = canvas.getContext('2d');
+        if (!ctx) {
+          cleanup();
+          resolve({ blob: null, width: vw, height: vh });
+          return;
+        }
+        ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+        canvas.toBlob(
+          (blob) => {
+            cleanup();
+            resolve({ blob, width: vw, height: vh });
+          },
+          'image/jpeg',
+          0.8
+        );
+      } catch {
+        cleanup();
+        resolve({ blob: null, width: vw, height: vh });
+      }
+    };
+    video.onerror = () => {
+      window.clearTimeout(timer);
+      cleanup();
+      resolve({ blob: null, width: null, height: null });
+    };
+    video.src = url;
+  });
+}
 
 export interface OptimizedImageResult {
   fullBlob: Blob;

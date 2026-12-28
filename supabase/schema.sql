@@ -291,9 +291,11 @@ create policy "sfx_admin_all" on public.sound_effects
 -- -----------------------------------------------------------------------------
 insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
 values
-  ('gallery', 'gallery', true, 15728640, array['image/jpeg','image/png','image/webp']),
+  ('gallery', 'gallery', true, 52428800, array['image/jpeg','image/png','image/webp','video/mp4','video/webm','video/quicktime']),
   ('audio', 'audio', true, 52428800, array['audio/mpeg','audio/mp3','audio/wav','audio/x-wav','audio/ogg'])
-on conflict (id) do nothing;
+on conflict (id) do update
+set file_size_limit = excluded.file_size_limit,
+    allowed_mime_types = excluded.allowed_mime_types;
 
 -- Public read for gallery & audio buckets
 drop policy if exists "gallery_public_select" on storage.objects;

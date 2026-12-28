@@ -4,12 +4,15 @@ import * as THREE from 'three';
 
 interface PhotoFrame3DProps {
   imageUrl?: string;
+  mediaType?: 'image' | 'video';
   position: [number, number, number];
   rotationY: number;
   active?: boolean;
   focused?: boolean;
   fallbackLabel?: string;
   slotNumber?: number;
+  isSecret?: boolean;
+  isLocked?: boolean;
   onSelect?: () => void;
 }
 
@@ -52,14 +55,82 @@ function createPlaceholderTexture(label: string, slotNumber?: number): THREE.Can
   return tex;
 }
 
+// Radiant royal-gold veiled canvas for locked Secret Memory #16
+function createSecretLockedTexture(): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = 512;
+  canvas.height = 640;
+  const ctx = canvas.getContext('2d')!;
+  const grad = ctx.createRadialGradient(256, 300, 30, 256, 320, 380);
+  grad.addColorStop(0, '#5a3f10');
+  grad.addColorStop(0.5, '#2b1a06');
+  grad.addColorStop(1, '#180c04');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, 512, 640);
+
+  ctx.strokeStyle = '#f2d37a';
+  ctx.lineWidth = 6;
+  ctx.strokeRect(24, 24, 464, 592);
+  ctx.lineWidth = 2;
+  ctx.strokeRect(42, 42, 428, 556);
+
+  // Draw crisp golden padlock icon in center
+  ctx.strokeStyle = '#fae59e';
+  ctx.lineWidth = 14;
+  ctx.beginPath();
+  ctx.arc(256, 258, 48, Math.PI, 0, false);
+  ctx.stroke();
+
+  ctx.fillStyle = '#d4af37';
+  ctx.beginPath();
+  ctx.roundRect(184, 260, 144, 118, 22);
+  ctx.fill();
+  ctx.strokeStyle = '#fff0b8';
+  ctx.lineWidth = 3;
+  ctx.stroke();
+
+  // Keyhole
+  ctx.fillStyle = '#261404';
+  ctx.beginPath();
+  ctx.arc(256, 308, 16, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.beginPath();
+  ctx.moveTo(246, 314);
+  ctx.lineTo(266, 314);
+  ctx.lineTo(272, 348);
+  ctx.lineTo(240, 348);
+  ctx.closePath();
+  ctx.fill();
+
+  ctx.fillStyle = '#fae59e';
+  ctx.textAlign = 'center';
+  ctx.font = 'bold 26px Georgia, serif';
+  ctx.fillText('MEMORY #16', 256, 150);
+
+  ctx.fillStyle = '#fff1c9';
+  ctx.font = 'italic 28px Georgia, serif';
+  ctx.fillText('Locked Secret', 256, 448);
+
+  ctx.fillStyle = 'rgba(250, 229, 158, 0.85)';
+  ctx.font = '20px Georgia, serif';
+  ctx.fillText('Tap to enter 4-digit PIN', 256, 492);
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
 export const PhotoFrame3D: React.FC<PhotoFrame3DProps> = ({
   imageUrl,
+  mediaType = 'image',
   position,
   rotationY,
   active = false,
   focused = false,
   fallbackLabel = 'Our Memory',
   slotNumber,
+  isSecret = false,
+  isLocked = false,
   onSelect,
 }) => {
   const glowMatRef = useRef<THREE.MeshStandardMaterial>(null);
@@ -69,15 +140,44 @@ export const PhotoFrame3D: React.FC<PhotoFrame3DProps> = ({
   const [aspect, setAspect] = useState(0.82);
 
   const placeholder = useMemo(
-    () => createPlaceholderTexture(fallbackLabel, slotNumber),
-    [fallbackLabel, slotNumber]
+    () =>
+      isLocked ? createSecretLockedTexture() : createPlaceholderTexture(fallbackLabel, slotNumber),
+    [isLocked, fallbackLabel, slotNumber]
   );
 
   useEffect(() => {
-    if (!imageUrl) {
+    if (!imageUrl || isLocked) {
       setTexture(null);
       return;
     }
+
+    // Live muted looping VideoTexture when a gallery slot contains a video!
+    if (mediaType === 'video') {
+      const video = document.createElement('video');
+      video.src = imageUrl;
+      video.crossOrigin = 'anonymous';
+      video.loop = true;
+      video.muted = true;
+      video.playsInline = true;
+      video.preload = 'metadata';
+      video.onloadedmetadata = () => {
+        if (video.videoWidth > 0 && video.videoHeight > 0) {
+          setAspect(THREE.MathUtils.clamp(video.videoWidth / video.videoHeight, 0.72, 1.52));
+        }
+      };
+      const vTex = new THREE.VideoTexture(video);
+      vTex.colorSpace = THREE.SRGBColorSpace;
+      setTexture(vTex);
+      void video.play().catch(() => {
+        // Mobile autoplay may pause until tapped; focus modal always plays cleanly!
+      });
+      return () => {
+        video.pause();
+        video.src = '';
+        vTex.dispose();
+      };
+    }
+
     let cancelled = false;
     const loader = new THREE.TextureLoader();
     loader.setCrossOrigin('anonymous');
@@ -104,12 +204,10 @@ export const PhotoFrame3D: React.FC<PhotoFrame3DProps> = ({
     return () => {
       cancelled = true;
     };
-  }, [imageUrl]);
+  }, [imageUrl, mediaType, isLocked]);
 
   useEffect(() => {
-    if (hovered) {
-      document.body.style.cursor = 'pointer';
-    }
+    if (hovered) document.body.style.cursor = 'pointer';
     return () => {
       if (hovered) document.body.style.cursor = 'auto';
     };
@@ -121,11 +219,18 @@ export const PhotoFrame3D: React.FC<PhotoFrame3DProps> = ({
     };
   }, [placeholder]);
 
-  useFrame((_, delta) => {
+  useFrame((state, delta) => {
     const dt = Math.min(delta, 0.05);
+    const pulse = isSecret ? 0.5 + Math.sin(state.clock.elapsedTime * 3.0) * 0.25 : 0;
     const lit = focused || active || hovered;
     if (glowMatRef.current) {
-      const target = focused ? 1.15 : lit ? 0.8 : 0.12;
+      const target = isSecret
+        ? (focused ? 1.8 : 1.05 + pulse)
+        : focused
+        ? 1.15
+        : lit
+        ? 0.8
+        : 0.12;
       glowMatRef.current.emissiveIntensity = THREE.MathUtils.lerp(
         glowMatRef.current.emissiveIntensity,
         target,
@@ -133,15 +238,18 @@ export const PhotoFrame3D: React.FC<PhotoFrame3DProps> = ({
       );
     }
     if (spotRef.current) {
-      const target = focused ? 3.8 : lit ? 2.4 : 0.9;
+      const target = isSecret ? 4.4 + pulse * 1.4 : focused ? 3.8 : lit ? 2.4 : 0.9;
       spotRef.current.intensity = THREE.MathUtils.lerp(spotRef.current.intensity, target, dt * 6);
     }
   });
 
   const frameH = aspect > 1.1 ? 1.75 : 2.15;
   const frameW = frameH * aspect;
-  const border = 0.14;
+  const border = isSecret ? 0.2 : 0.14;
   const matPad = 0.1;
+  const frameMetalColor = isSecret ? '#f0c94d' : '#cfa83c';
+  const frameMetalEmissive = isSecret ? '#c9931a' : '#000000';
+  const frameMetalEmissiveIntensity = isSecret ? 0.35 : 0;
 
   return (
     <group
@@ -159,68 +267,131 @@ export const PhotoFrame3D: React.FC<PhotoFrame3DProps> = ({
         onSelect();
       }}
     >
-      {/* Outer ornate antique gold backing glow halo */}
+      {/* Outer ornate radiant gold backing glow halo */}
       <mesh position={[0, 0, -0.02]}>
         <boxGeometry
           args={[
-            frameW + border * 2 + matPad * 2 + 0.16,
-            frameH + border * 2 + matPad * 2 + 0.16,
+            frameW + border * 2 + matPad * 2 + (isSecret ? 0.32 : 0.16),
+            frameH + border * 2 + matPad * 2 + (isSecret ? 0.32 : 0.16),
             0.04,
           ]}
         />
         <meshStandardMaterial
           ref={glowMatRef}
-          color="#d4af37"
-          emissive="#f2c968"
-          emissiveIntensity={0.12}
-          roughness={0.35}
-          metalness={0.8}
+          color={isSecret ? '#ffdf78' : '#d4af37'}
+          emissive={isSecret ? '#ffcb47' : '#f2c968'}
+          emissiveIntensity={isSecret ? 1.1 : 0.12}
+          roughness={0.28}
+          metalness={0.85}
         />
       </mesh>
 
-      {/* Main carved gold frame bars */}
+      {/* Main carved gold frame bars (brighter & thicker royal gold on Memory #16!) */}
       <mesh position={[0, frameH / 2 + matPad + border / 2, 0.06]} castShadow>
-        <boxGeometry args={[frameW + matPad * 2 + border * 2, border, 0.11]} />
-        <meshStandardMaterial color="#cfa83c" roughness={0.28} metalness={0.88} />
+        <boxGeometry args={[frameW + matPad * 2 + border * 2, border, isSecret ? 0.16 : 0.11]} />
+        <meshStandardMaterial
+          color={frameMetalColor}
+          emissive={frameMetalEmissive}
+          emissiveIntensity={frameMetalEmissiveIntensity}
+          roughness={isSecret ? 0.18 : 0.28}
+          metalness={0.94}
+        />
       </mesh>
       <mesh position={[0, -(frameH / 2 + matPad + border / 2), 0.06]} castShadow>
-        <boxGeometry args={[frameW + matPad * 2 + border * 2, border, 0.11]} />
-        <meshStandardMaterial color="#cfa83c" roughness={0.28} metalness={0.88} />
+        <boxGeometry args={[frameW + matPad * 2 + border * 2, border, isSecret ? 0.16 : 0.11]} />
+        <meshStandardMaterial
+          color={frameMetalColor}
+          emissive={frameMetalEmissive}
+          emissiveIntensity={frameMetalEmissiveIntensity}
+          roughness={isSecret ? 0.18 : 0.28}
+          metalness={0.94}
+        />
       </mesh>
       <mesh position={[-(frameW / 2 + matPad + border / 2), 0, 0.06]} castShadow>
-        <boxGeometry args={[border, frameH + matPad * 2, 0.11]} />
-        <meshStandardMaterial color="#cfa83c" roughness={0.28} metalness={0.88} />
+        <boxGeometry args={[border, frameH + matPad * 2, isSecret ? 0.16 : 0.11]} />
+        <meshStandardMaterial
+          color={frameMetalColor}
+          emissive={frameMetalEmissive}
+          emissiveIntensity={frameMetalEmissiveIntensity}
+          roughness={isSecret ? 0.18 : 0.28}
+          metalness={0.94}
+        />
       </mesh>
       <mesh position={[frameW / 2 + matPad + border / 2, 0, 0.06]} castShadow>
-        <boxGeometry args={[border, frameH + matPad * 2, 0.11]} />
-        <meshStandardMaterial color="#cfa83c" roughness={0.28} metalness={0.88} />
+        <boxGeometry args={[border, frameH + matPad * 2, isSecret ? 0.16 : 0.11]} />
+        <meshStandardMaterial
+          color={frameMetalColor}
+          emissive={frameMetalEmissive}
+          emissiveIntensity={frameMetalEmissiveIntensity}
+          roughness={isSecret ? 0.18 : 0.28}
+          metalness={0.94}
+        />
       </mesh>
 
-      {/* Warm cream museum mat board */}
+      {/* Special Royal-Gold Double Corner Medallions & Crown Emblem ONLY on Memory #16 */}
+      {isSecret && (
+        <>
+          {[
+            [-(frameW / 2 + matPad + border / 2), frameH / 2 + matPad + border / 2],
+            [frameW / 2 + matPad + border / 2, frameH / 2 + matPad + border / 2],
+            [-(frameW / 2 + matPad + border / 2), -(frameH / 2 + matPad + border / 2)],
+            [frameW / 2 + matPad + border / 2, -(frameH / 2 + matPad + border / 2)],
+          ].map(([cx, cy], i) => (
+            <mesh key={i} position={[cx, cy, 0.15]}>
+              <octahedronGeometry args={[0.115, 0]} />
+              <meshStandardMaterial
+                color="#fff0aa"
+                emissive="#ffca42"
+                emissiveIntensity={0.85}
+                roughness={0.15}
+                metalness={0.95}
+              />
+            </mesh>
+          ))}
+          {/* Top royal golden crown jewel */}
+          <mesh position={[0, frameH / 2 + matPad + border + 0.12, 0.14]} rotation={[0, 0, Math.PI / 4]}>
+            <octahedronGeometry args={[0.13, 0]} />
+            <meshStandardMaterial
+              color="#fff4c4"
+              emissive="#ffd252"
+              emissiveIntensity={1.15}
+              roughness={0.12}
+              metalness={0.95}
+              toneMapped={false}
+            />
+          </mesh>
+        </>
+      )}
+
+      {/* Warm cream museum mat board (gold-tinted on Memory #16) */}
       <mesh position={[0, 0, 0.02]}>
         <planeGeometry args={[frameW + matPad * 2, frameH + matPad * 2]} />
-        <meshStandardMaterial color="#f5ebd6" roughness={0.92} metalness={0.0} />
+        <meshStandardMaterial
+          color={isSecret ? '#f9e7b2' : '#f5ebd6'}
+          roughness={isSecret ? 0.55 : 0.92}
+          metalness={isSecret ? 0.35 : 0.0}
+        />
       </mesh>
 
-      {/* Actual photograph surface (clickable!) */}
+      {/* Photograph or locked golden veil surface */}
       <mesh position={[0, 0, 0.032]}>
         <planeGeometry args={[frameW, frameH]} />
         <meshStandardMaterial
           map={texture || placeholder}
           roughness={0.55}
           metalness={0.02}
-          emissive="#fff6e0"
+          emissive={isSecret ? '#ffdfa0' : '#fff6e0'}
           emissiveMap={texture || placeholder}
-          emissiveIntensity={focused ? 0.36 : active || hovered ? 0.22 : 0.06}
+          emissiveIntensity={focused ? 0.36 : active || hovered || isSecret ? 0.28 : 0.06}
         />
       </mesh>
 
       {/* Brass gallery picture light bar above frame */}
-      <mesh position={[0, frameH / 2 + matPad + border + 0.18, 0.24]} rotation={[0, 0, Math.PI / 2]}>
-        <cylinderGeometry args={[0.022, 0.022, Math.min(1.1, frameW * 0.65), 10]} />
-        <meshStandardMaterial color="#d4af37" roughness={0.24} metalness={0.9} />
+      <mesh position={[0, frameH / 2 + matPad + border + 0.24, 0.24]} rotation={[0, 0, Math.PI / 2]}>
+        <cylinderGeometry args={[0.024, 0.024, Math.min(1.25, frameW * 0.7), 10]} />
+        <meshStandardMaterial color={frameMetalColor} roughness={0.22} metalness={0.92} />
       </mesh>
-      <mesh position={[0, frameH / 2 + matPad + border + 0.16, 0.1]}>
+      <mesh position={[0, frameH / 2 + matPad + border + 0.22, 0.1]}>
         <boxGeometry args={[0.06, 0.03, 0.28]} />
         <meshStandardMaterial color="#b89127" roughness={0.3} metalness={0.88} />
       </mesh>
@@ -228,9 +399,9 @@ export const PhotoFrame3D: React.FC<PhotoFrame3DProps> = ({
       <pointLight
         ref={spotRef}
         position={[0, frameH / 2 + 0.25, 0.95]}
-        color="#ffe2ad"
-        intensity={0.9}
-        distance={5.4}
+        color={isSecret ? '#ffd872' : '#ffe2ad'}
+        intensity={isSecret ? 4.4 : 0.9}
+        distance={isSecret ? 7.5 : 5.4}
         decay={2}
       />
     </group>
