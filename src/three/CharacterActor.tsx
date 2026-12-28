@@ -12,6 +12,7 @@ interface CharacterActorProps {
   animState: CharacterAnimState;
   position: [number, number, number];
   rotationY?: number;
+  onProgress?: (pct: number) => void;
   onLoaded?: () => void;
   onError?: (err: Error) => void;
   onHandAnchor?: (worldPos: THREE.Vector3) => void;
@@ -23,9 +24,12 @@ const GLB_CACHE = new Map<
   Promise<{ scene: THREE.Group; animations: THREE.AnimationClip[]; morphMeshes: THREE.Mesh[] }>
 >();
 
-function loadAnimatedGlb(url: string) {
+function loadAnimatedGlb(url: string, onProgress?: (pct: number) => void) {
   const cached = GLB_CACHE.get(url);
-  if (cached) return cached;
+  if (cached) {
+    onProgress?.(1);
+    return cached;
+  }
   const loader = new GLTFLoader();
   const promise = new Promise<{
     scene: THREE.Group;
@@ -47,9 +51,14 @@ function loadAnimatedGlb(url: string) {
             }
           }
         });
+        onProgress?.(1);
         resolve({ scene: gltf.scene, animations: gltf.animations || [], morphMeshes });
       },
-      undefined,
+      (ev) => {
+        if (ev.total > 0 && onProgress) {
+          onProgress(Math.min(0.99, ev.loaded / ev.total));
+        }
+      },
       (err) => {
         GLB_CACHE.delete(url);
         reject(err);
@@ -98,6 +107,7 @@ export const CharacterActor: React.FC<CharacterActorProps> = ({
   animState,
   position,
   rotationY = 0,
+  onProgress,
   onLoaded,
   onError,
   onHandAnchor,
@@ -131,7 +141,7 @@ export const CharacterActor: React.FC<CharacterActorProps> = ({
     const isGlb = /\.gl(b|tf)(\?|$)/i.test(url);
 
     if (isGlb) {
-      loadAnimatedGlb(url)
+      loadAnimatedGlb(url, onProgress)
         .then(({ scene, animations, morphMeshes }) => {
           if (!active) return;
           morphMeshesRef.current = morphMeshes;

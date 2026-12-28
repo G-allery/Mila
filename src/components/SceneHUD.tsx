@@ -179,7 +179,7 @@ export const SceneHUD: React.FC<SceneHUDProps> = ({
     );
   }
 
-  // SCENE 1 — BOUQUET
+  // SCENE 1 — BOUQUET (compact bottom caption so characters & bouquet stay completely visible on phone!)
   if (scene === 'bouquet') {
     const caption =
       bouquetStep === 'approach'
@@ -188,12 +188,12 @@ export const SceneHUD: React.FC<SceneHUDProps> = ({
         ? t['bouquet.caption_2']
         : t['bouquet.dialogue'];
     return (
-      <div className="pointer-events-none fixed inset-x-0 bottom-0 z-20 flex flex-col items-center justify-end px-6 pb-8 sm:pb-10 safe-area-pad">
+      <div className="pointer-events-none fixed inset-x-0 bottom-0 z-20 flex flex-col items-center justify-end px-4 pb-3 sm:pb-8 safe-area-pad">
         <div
           key={bouquetStep}
-          className="animate-spring-pop max-w-lg rounded-2xl border border-gold-400/35 bg-burgundy-950/68 px-6 py-3.5 text-center shadow-luxury backdrop-blur-md"
+          className="animate-spring-pop max-w-md rounded-2xl border border-gold-400/35 bg-burgundy-950/68 px-4 py-2 text-center shadow-luxury backdrop-blur-md sm:px-6 sm:py-3"
         >
-          <p className="font-display text-2xl italic tracking-wide text-cream-50 sm:text-3xl">
+          <p className="font-display text-base italic tracking-wide text-cream-50 sm:text-2xl">
             {caption}
           </p>
         </div>
@@ -255,12 +255,12 @@ export const SceneHUD: React.FC<SceneHUDProps> = ({
     return (
       <div className="pointer-events-none fixed inset-0 z-20 flex flex-col items-center justify-start p-4 pt-16 sm:p-8 sm:pt-16 safe-area-pad">
         {galleryIntroVisible && (
-          <div className="animate-spring-pop max-w-md rounded-2xl border border-gold-400/35 bg-burgundy-950/72 px-6 py-3 text-center backdrop-blur-md">
-            <p className="font-display text-lg italic text-cream-100 sm:text-xl">
+          <div className="animate-spring-pop max-w-sm rounded-2xl border border-gold-400/35 bg-burgundy-950/72 px-4 py-2 text-center backdrop-blur-md sm:max-w-md sm:px-6 sm:py-3">
+            <p className="font-display text-sm italic text-cream-100 sm:text-xl">
               {t['gallery.intro']}
             </p>
-            <p className="mt-1 text-[11px] uppercase tracking-[0.18em] text-gold-300/85">
-              Mark is waiting at the lit room ahead • Tap any frame to focus
+            <p className="mt-0.5 text-[9px] uppercase tracking-[0.16em] text-gold-300/85 sm:text-[11px]">
+              Mark is waiting at the lit room • Tap any frame
             </p>
           </div>
         )}
@@ -286,19 +286,19 @@ export const SceneHUD: React.FC<SceneHUDProps> = ({
     );
   }
 
-  // SCENE 3 & 4 — PINK CARPET QUESTION + PLAYFUL NO BUTTON + CUTE CAT
+  // SCENE 3 & 4 — PINK CARPET QUESTION (compact on phone landscape so bulb, candles & couple shine!)
   if (scene === 'pink_carpet') {
     return (
-      <div className="pointer-events-none fixed inset-0 z-20 flex flex-col items-center justify-between px-4 py-4 sm:py-6 safe-area-pad">
+      <div className="pointer-events-none fixed inset-0 z-20 flex flex-col items-center justify-between px-4 py-2.5 sm:py-6 safe-area-pad">
         {/* Grand Screen Question */}
-        <div className="mt-2 max-w-2xl rounded-3xl border border-gold-400/50 bg-burgundy-950/78 px-6 py-4 text-center shadow-luxury backdrop-blur-md sm:mt-4 sm:px-10 sm:py-5">
-          <h2 className="font-display text-2xl font-medium leading-tight tracking-wide text-cream-50 sm:text-4xl">
+        <div className="mt-8 max-w-xl rounded-2xl border border-gold-400/50 bg-burgundy-950/72 px-4 py-2 text-center shadow-luxury backdrop-blur-md sm:mt-4 sm:rounded-3xl sm:px-9 sm:py-4">
+          <h2 className="font-display text-lg font-medium leading-tight tracking-wide text-cream-50 sm:text-3xl">
             {t['pink_carpet.question']}
           </h2>
           {currentNoMsg && (
             <p
               key={noCount}
-              className="animate-spring-pop mt-2 text-sm font-medium text-blush-200 sm:text-base"
+              className="animate-spring-pop mt-1 text-xs font-medium text-blush-200 sm:text-sm"
             >
               {currentNoMsg}
             </p>
@@ -459,30 +459,34 @@ export const SceneHUD: React.FC<SceneHUDProps> = ({
   }
 
   // SCENE 7 — FINAL FIREWORKS & SIDE HUG
+  // Carefully framed for phone landscape: compact top headline clears the golden "2027",
+  // and closing line + Replay sit neatly in the bottom corners clear of Mark & Milly!
   return (
-    <div className="pointer-events-none fixed inset-0 z-20 flex flex-col items-center justify-between px-6 py-5 text-center safe-area-pad sm:py-7">
-      <div className="animate-spring-pop mt-1 max-w-2xl">
-        <h2 className="font-display text-3xl font-semibold tracking-wide gold-text drop-shadow-[0_6px_24px_rgba(0,0,0,0.85)] sm:text-5xl">
+    <div className="pointer-events-none fixed inset-0 z-20 flex flex-col justify-between px-4 py-2.5 safe-area-pad sm:px-7 sm:py-5">
+      <div className="animate-spring-pop mx-auto max-w-xl text-center pt-7 sm:pt-1">
+        <h2 className="font-display text-xl font-semibold leading-tight tracking-wide gold-text drop-shadow-[0_4px_18px_rgba(0,0,0,0.9)] sm:text-4xl">
           {t['final.greeting']}
         </h2>
-        <p className="mt-1.5 font-display text-lg italic text-cream-100/95 drop-shadow-[0_3px_12px_rgba(0,0,0,0.9)] sm:text-2xl">
+        <p className="mt-0.5 font-display text-xs italic text-cream-100/90 drop-shadow-[0_2px_10px_rgba(0,0,0,0.95)] sm:mt-1 sm:text-xl">
           {t['final.secondary_message']}
         </p>
       </div>
 
-      <div className="flex flex-col items-center gap-3 pb-1">
-        {t['final.closing_message'] && (
-          <p className="max-w-md text-xs tracking-wide text-gold-200/85 drop-shadow sm:text-sm">
+      <div className="flex flex-wrap items-end justify-between gap-2 pb-1">
+        {t['final.closing_message'] ? (
+          <p className="max-w-[55%] text-left text-[10px] leading-snug tracking-wide text-gold-200/85 drop-shadow-[0_2px_8px_rgba(0,0,0,0.95)] sm:max-w-md sm:text-xs">
             {t['final.closing_message']}
           </p>
+        ) : (
+          <span />
         )}
         {bundle.settings.replay_enabled && (
           <button
             type="button"
             onClick={onReplayExperience}
-            className="pointer-events-auto inline-flex items-center gap-2 rounded-full border border-gold-400/45 bg-burgundy-950/65 px-5 py-2 text-xs font-medium tracking-wider text-gold-200 backdrop-blur-md transition hover:border-gold-300 hover:bg-burgundy-900/80 active:scale-95"
+            className="pointer-events-auto inline-flex items-center gap-1.5 rounded-full border border-gold-400/45 bg-burgundy-950/70 px-3.5 py-1.5 text-[10px] font-medium tracking-wider text-gold-200 backdrop-blur-md transition hover:border-gold-300 hover:bg-burgundy-900/85 active:scale-95 sm:px-4 sm:py-2 sm:text-xs"
           >
-            <RotateCcw className="h-3.5 w-3.5" />
+            <RotateCcw className="h-3 w-3 sm:h-3.5 sm:w-3.5" />
             <span>{t['ui.replay_button']}</span>
           </button>
         )}

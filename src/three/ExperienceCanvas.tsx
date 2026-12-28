@@ -34,6 +34,7 @@ export interface SceneChoreographyCallbacks {
   onGalleryProgress?: (pct: number) => void;
   onGalleryComplete?: () => void;
   onFireworkBurst?: () => void;
+  onModelProgress?: (who: 'mark' | 'milly', pct: number) => void;
   onModelLoaded?: (who: 'mark' | 'milly') => void;
   onModelError?: (who: 'mark' | 'milly', err: Error) => void;
 }
@@ -93,9 +94,13 @@ const SceneDirector: React.FC<DirectorProps> = ({
   const markStrollYaw = useRef(0);
   const markWaitingAtDoorRef = useRef(false);
 
-  // Mouse & touch free-look camera yaw/pitch offset
+  // Mouse & multi-touch free-look camera yaw/pitch + pinch/wheel zoom!
   const lookYawRef = useRef(0);
   const lookPitchRef = useRef(0);
+  const zoomDistRef = useRef(4.1);
+  const focusZoomRef = useRef(2.85);
+  const touchMapRef = useRef<Map<number, { x: number; y: number }>>(new Map());
+  const pinchDistRef = useRef<number | null>(null);
   const draggingRef = useRef(false);
   const dragLastRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
 
@@ -114,25 +119,64 @@ const SceneDirector: React.FC<DirectorProps> = ({
   const lastBouquetStepRef = useRef<string>('');
   const finaleArrivedRef = useRef(false);
 
-  // Mouse hover look (desktop) + drag look (desktop & mobile open canvas) inside gallery
+  // Silky canvas-only mouse look, 1-finger touch look, 2-finger pinch zoom & scroll-wheel zoom
   useEffect(() => {
     const dom = gl.domElement;
-    if (scene !== 'gallery' || focusedFrameIndex !== null) {
+    if (scene !== 'gallery') {
       draggingRef.current = false;
+      touchMapRef.current.clear();
+      pinchDistRef.current = null;
       return;
     }
 
     const onPointerDown = (e: PointerEvent) => {
       if (e.pointerType === 'touch') {
-        draggingRef.current = true;
-        dragLastRef.current = { x: e.clientX, y: e.clientY };
-      } else if (e.button === 0) {
+        touchMapRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+        if (touchMapRef.current.size === 2) {
+          const pts = Array.from(touchMapRef.current.values());
+          pinchDistRef.current = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
+        }
+      } else if (e.button === 0 && focusedFrameIndex === null) {
         draggingRef.current = true;
         dragLastRef.current = { x: e.clientX, y: e.clientY };
       }
     };
 
     const onPointerMove = (e: PointerEvent) => {
+      if (e.pointerType === 'touch') {
+        const prev = touchMapRef.current.get(e.pointerId);
+        if (!prev) return;
+        touchMapRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
+        if (touchMapRef.current.size === 2) {
+          // Smooth 2-finger pinch zoom (works while walking AND while inspecting a focused photo!)
+          const pts = Array.from(touchMapRef.current.values());
+          const d = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
+          if (pinchDistRef.current !== null && d > 10) {
+            const delta = (pinchDistRef.current - d) * 0.014;
+            if (focusedFrameIndex !== null) {
+              focusZoomRef.current = THREE.MathUtils.clamp(focusZoomRef.current + delta, 1.35, 4.4);
+            } else {
+              zoomDistRef.current = THREE.MathUtils.clamp(zoomDistRef.current + delta, 2.0, 7.2);
+            }
+          }
+          pinchDistRef.current = d;
+        } else if (touchMapRef.current.size === 1 && focusedFrameIndex === null) {
+          // Smooth 1-finger touch drag camera rotation (only on canvas, never steals joystick!)
+          const dx = e.clientX - prev.x;
+          const dy = e.clientY - prev.y;
+          lookYawRef.current -= dx * 0.0072;
+          lookPitchRef.current = THREE.MathUtils.clamp(
+            lookPitchRef.current - dy * 0.0046,
+            -0.38,
+            0.48
+          );
+        }
+        return;
+      }
+
+      if (focusedFrameIndex !== null) return;
+
       if (draggingRef.current) {
         const dx = e.clientX - dragLastRef.current.x;
         const dy = e.clientY - dragLastRef.current.y;
@@ -144,7 +188,6 @@ const SceneDirector: React.FC<DirectorProps> = ({
           0.52
         );
       } else if (e.pointerType === 'mouse' && !isMobile) {
-        // Gentle responsive look-around simply by moving the mouse across the viewport!
         const nx = (e.clientX / Math.max(1, window.innerWidth)) * 2 - 1;
         const ny = (e.clientY / Math.max(1, window.innerHeight)) * 2 - 1;
         lookYawRef.current = THREE.MathUtils.lerp(lookYawRef.current, -nx * 1.15, 0.14);
@@ -152,19 +195,38 @@ const SceneDirector: React.FC<DirectorProps> = ({
       }
     };
 
-    const onPointerUp = () => {
-      draggingRef.current = false;
+    const onPointerUp = (e: PointerEvent) => {
+      if (e.pointerType === 'touch') {
+        touchMapRef.current.delete(e.pointerId);
+        if (touchMapRef.current.size < 2) pinchDistRef.current = null;
+      } else {
+        draggingRef.current = false;
+      }
+    };
+
+    const onWheel = (e: WheelEvent) => {
+      e.preventDefault();
+      const delta = e.deltaY * 0.0032;
+      if (focusedFrameIndex !== null) {
+        focusZoomRef.current = THREE.MathUtils.clamp(focusZoomRef.current + delta, 1.35, 4.4);
+      } else {
+        zoomDistRef.current = THREE.MathUtils.clamp(zoomDistRef.current + delta, 2.0, 7.2);
+      }
     };
 
     dom.addEventListener('pointerdown', onPointerDown);
-    window.addEventListener('pointermove', onPointerMove);
-    window.addEventListener('pointerup', onPointerUp);
-    window.addEventListener('pointercancel', onPointerUp);
+    dom.addEventListener('pointermove', onPointerMove);
+    dom.addEventListener('pointerup', onPointerUp);
+    dom.addEventListener('pointercancel', onPointerUp);
+    dom.addEventListener('pointerleave', onPointerUp);
+    dom.addEventListener('wheel', onWheel, { passive: false });
     return () => {
       dom.removeEventListener('pointerdown', onPointerDown);
-      window.removeEventListener('pointermove', onPointerMove);
-      window.removeEventListener('pointerup', onPointerUp);
-      window.removeEventListener('pointercancel', onPointerUp);
+      dom.removeEventListener('pointermove', onPointerMove);
+      dom.removeEventListener('pointerup', onPointerUp);
+      dom.removeEventListener('pointercancel', onPointerUp);
+      dom.removeEventListener('pointerleave', onPointerUp);
+      dom.removeEventListener('wheel', onWheel);
     };
   }, [gl.domElement, scene, focusedFrameIndex, isMobile]);
 
@@ -389,11 +451,11 @@ const SceneDirector: React.FC<DirectorProps> = ({
       markPosTarget.current.copy(markStrollPos.current);
       markRotTarget.current = markStrollYaw.current;
 
-      // IF A PICTURE FRAME IS CLICKED/FOCUSED: lock camera directly onto that frame until dismissed!
+      // IF A PICTURE FRAME IS CLICKED/FOCUSED: lock camera directly onto that frame with pinch/scroll zoom!
       if (focusedFrameIndex !== null && frameSlots[focusedFrameIndex]) {
         const slot = frameSlots[focusedFrameIndex];
         const isLeftWall = slot.x < 0;
-        const camX = isLeftWall ? slot.x + 2.85 : slot.x - 2.85;
+        const camX = isLeftWall ? slot.x + focusZoomRef.current : slot.x - focusZoomRef.current;
         camPosTarget.current.set(camX, 2.15, slot.z);
         camLookTarget.current.set(slot.x, 2.15, slot.z);
         setMillyAnim((prev) => (prev === 'idle' ? prev : 'idle'));
@@ -448,8 +510,8 @@ const SceneDirector: React.FC<DirectorProps> = ({
         millyPosTarget.current.copy(millyWalkPos.current);
         millyRotTarget.current = millyWalkYaw.current;
 
-        // Free-look chase camera orbiting around Milly using mouse/touch lookYaw & lookPitch!
-        const camDist = 4.1;
+        // Free-look chase camera orbiting around Milly with pinch/scroll zoom!
+        const camDist = zoomDistRef.current;
         const yaw = lookYawRef.current;
         const pitch = lookPitchRef.current;
         const desiredCamX = millyWalkPos.current.x - Math.sin(yaw) * camDist;
@@ -522,9 +584,10 @@ const SceneDirector: React.FC<DirectorProps> = ({
         setMarkAnim('sideHug');
         setMillyAnim('sideHug');
       }
-      const orbit = Math.sin(t * 0.18) * 0.52;
-      camPosTarget.current.set(orbit, 1.56, -0.95);
-      camLookTarget.current.set(0, 2.25, 12.5);
+      const orbit = Math.sin(t * 0.18) * 0.45;
+      // Slightly wider/higher framing so golden "2027", couple side hug, and compact mobile text never overlap!
+      camPosTarget.current.set(orbit, isMobile ? 1.52 : 1.58, isMobile ? -1.45 : -1.0);
+      camLookTarget.current.set(0, isMobile ? 2.05 : 2.15, 13.0);
     }
 
     const moveLerp = scene === 'gallery' ? 1 - Math.exp(-dt * 12) : 1 - Math.exp(-dt * 2.8);
@@ -633,6 +696,7 @@ const SceneDirector: React.FC<DirectorProps> = ({
         position={[-0.68, 0, 1.9]}
         rotationY={Math.PI * 0.2}
         groupRef={markGroupRef}
+        onProgress={(p) => callbacks.onModelProgress?.('mark', p)}
         onLoaded={() => callbacks.onModelLoaded?.('mark')}
         onError={(err) => callbacks.onModelError?.('mark', err)}
       />
@@ -645,6 +709,7 @@ const SceneDirector: React.FC<DirectorProps> = ({
         position={[0.68, 0, 1.9]}
         rotationY={-Math.PI * 0.2}
         groupRef={millyGroupRef}
+        onProgress={(p) => callbacks.onModelProgress?.('milly', p)}
         onLoaded={() => callbacks.onModelLoaded?.('milly')}
         onError={(err) => callbacks.onModelError?.('milly', err)}
       />
@@ -673,7 +738,7 @@ interface ExperienceCanvasProps {
 
 export const ExperienceCanvas: React.FC<ExperienceCanvasProps> = (props) => {
   return (
-    <div className="fixed inset-0 h-full w-full">
+    <div className="fixed inset-0 h-full w-full touch-none">
       <Canvas
         shadows={!props.isMobile}
         dpr={props.isMobile ? [1, 1.5] : [1, 2]}

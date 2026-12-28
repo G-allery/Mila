@@ -317,10 +317,10 @@ export const FireworksFinale: React.FC<{
         </mesh>
       ))}
 
-      {/* Giant illuminated golden "2027" monument in the burgundy sky */}
-      <group position={[0, 4.6, 16.5]} rotation={[0, Math.PI, 0]}>
+      {/* Giant illuminated golden "2027" monument placed cleanly above the couple & below top headline */}
+      <group position={[0, 3.35, 15.5]} rotation={[0, Math.PI, 0]}>
         <Text
-          fontSize={3.2}
+          fontSize={2.45}
           letterSpacing={0.14}
           anchorX="center"
           anchorY="middle"

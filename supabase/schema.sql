@@ -226,48 +226,63 @@ alter table public.scene_audio_config enable row level security;
 alter table public.sound_effects enable row level security;
 
 -- admin_users: only self or admin can read
+drop policy if exists "admin_users_select_self" on public.admin_users;
 create policy "admin_users_select_self" on public.admin_users
   for select using (auth.uid() = user_id or public.is_admin());
 
 -- experience_settings: public reads published row; admin full access
+drop policy if exists "settings_public_read" on public.experience_settings;
 create policy "settings_public_read" on public.experience_settings
   for select using (is_published = true or public.is_admin());
+drop policy if exists "settings_admin_all" on public.experience_settings;
 create policy "settings_admin_all" on public.experience_settings
   for all using (public.is_admin()) with check (public.is_admin());
 
 -- text_entries: public reads published entries; admin full access
+drop policy if exists "texts_public_read" on public.text_entries;
 create policy "texts_public_read" on public.text_entries
   for select using (is_published = true or public.is_admin());
+drop policy if exists "texts_admin_all" on public.text_entries;
 create policy "texts_admin_all" on public.text_entries
   for all using (public.is_admin()) with check (public.is_admin());
 
 -- gallery_photos: public reads ONLY published photos; admin full access
+drop policy if exists "photos_public_read" on public.gallery_photos;
 create policy "photos_public_read" on public.gallery_photos
   for select using (is_published = true or public.is_admin());
+drop policy if exists "photos_admin_all" on public.gallery_photos;
 create policy "photos_admin_all" on public.gallery_photos
   for all using (public.is_admin()) with check (public.is_admin());
 
 -- letters: public reads ONLY published letters; admin full access
+drop policy if exists "letters_public_read" on public.letters;
 create policy "letters_public_read" on public.letters
   for select using (is_published = true or public.is_admin());
+drop policy if exists "letters_admin_all" on public.letters;
 create policy "letters_admin_all" on public.letters
   for all using (public.is_admin()) with check (public.is_admin());
 
 -- music_tracks: public reads ONLY published tracks; admin full access
+drop policy if exists "tracks_public_read" on public.music_tracks;
 create policy "tracks_public_read" on public.music_tracks
   for select using (is_published = true or public.is_admin());
+drop policy if exists "tracks_admin_all" on public.music_tracks;
 create policy "tracks_admin_all" on public.music_tracks
   for all using (public.is_admin()) with check (public.is_admin());
 
 -- scene_audio_config: public read; admin write
+drop policy if exists "scene_audio_public_read" on public.scene_audio_config;
 create policy "scene_audio_public_read" on public.scene_audio_config
   for select using (true);
+drop policy if exists "scene_audio_admin_all" on public.scene_audio_config;
 create policy "scene_audio_admin_all" on public.scene_audio_config
   for all using (public.is_admin()) with check (public.is_admin());
 
 -- sound_effects: public read; admin write
+drop policy if exists "sfx_public_read" on public.sound_effects;
 create policy "sfx_public_read" on public.sound_effects
   for select using (true);
+drop policy if exists "sfx_admin_all" on public.sound_effects;
 create policy "sfx_admin_all" on public.sound_effects
   for all using (public.is_admin()) with check (public.is_admin());
 

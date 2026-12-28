@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowRight, Lock } from 'lucide-react';
+import { ArrowRight, Lock, Maximize, Minimize, RefreshCw } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { audioEngine } from '../lib/audioEngine';
 import { loadExperienceBundle } from '../lib/repository';
@@ -51,11 +51,16 @@ export const PublicExperience: React.FC<PublicExperienceProps> = ({ draftPreview
   const [bundle, setBundle] = useState<ExperienceBundle | null>(null);
   const [scene, setScene] = useState<SceneId>('opening');
   const [loadProgress, setLoadProgress] = useState(14);
+  const [modelProgress, setModelProgress] = useState<{ mark: number; milly: number }>({
+    mark: 0,
+    milly: 0,
+  });
   const [modelsLoaded, setModelsLoaded] = useState<{ mark: boolean; milly: boolean }>({
     mark: false,
     milly: false,
   });
-  const [assetWarning, setAssetWarning] = useState(false);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [isFullscreen, setIsFullscreen] = useState(false);
 
   // Choreography HUD state
   const [bouquetStep, setBouquetStep] = useState<'approach' | 'kneel' | 'receive' | 'done'>('approach');
@@ -105,20 +110,63 @@ export const PublicExperience: React.FC<PublicExperienceProps> = ({ draftPreview
     };
   }, [draftPreview]);
 
-  // Safety timeout so loading screen never gets stuck even on slow mobile networks
+  // Track real fullscreen state (for hiding mobile browser bar!)
   useEffect(() => {
-    const id = window.setTimeout(() => {
-      setLoadProgress(100);
-    }, 6500);
-    return () => window.clearTimeout(id);
+    const onFs = () => {
+      const doc = document as Document & { webkitFullscreenElement?: Element };
+      setIsFullscreen(Boolean(document.fullscreenElement || doc.webkitFullscreenElement));
+    };
+    document.addEventListener('fullscreenchange', onFs);
+    document.addEventListener('webkitfullscreenchange', onFs);
+    return () => {
+      document.removeEventListener('fullscreenchange', onFs);
+      document.removeEventListener('webkitfullscreenchange', onFs);
+    };
   }, []);
 
-  useEffect(() => {
-    const count = (modelsLoaded.mark ? 1 : 0) + (modelsLoaded.milly ? 1 : 0);
-    if (bundle) {
-      setLoadProgress(48 + count * 26);
+  const enterFullscreen = useCallback(async () => {
+    try {
+      const el = document.documentElement as HTMLElement & {
+        webkitRequestFullscreen?: () => Promise<void> | void;
+      };
+      if (el.requestFullscreen) {
+        await el.requestFullscreen({ navigationUI: 'hide' } as FullscreenOptions);
+      } else if (el.webkitRequestFullscreen) {
+        await el.webkitRequestFullscreen();
+      }
+    } catch {
+      // Safari iOS or blocked contexts fail gracefully without breaking the experience
     }
-  }, [modelsLoaded, bundle]);
+  }, []);
+
+  const toggleFullscreen = useCallback(async () => {
+    try {
+      const doc = document as Document & {
+        webkitExitFullscreen?: () => Promise<void> | void;
+        webkitFullscreenElement?: Element;
+      };
+      if (document.fullscreenElement || doc.webkitFullscreenElement) {
+        if (document.exitFullscreen) await document.exitFullscreen();
+        else if (doc.webkitExitFullscreen) await doc.webkitExitFullscreen();
+      } else {
+        await enterFullscreen();
+      }
+    } catch {
+      // ignore gracefully
+    }
+  }, [enterFullscreen]);
+
+  // Real progress bar computed directly from actual GLB download bytes — NO premature timeout!
+  useEffect(() => {
+    if (!bundle) {
+      setLoadProgress(12);
+      return;
+    }
+    const mPct = modelsLoaded.mark ? 1 : modelProgress.mark;
+    const fPct = modelsLoaded.milly ? 1 : modelProgress.milly;
+    const realPct = 18 + (mPct * 0.5 + fPct * 0.5) * 82;
+    setLoadProgress(realPct);
+  }, [modelsLoaded, modelProgress, bundle]);
 
   // Sync audio when scene transitions
   useEffect(() => {
@@ -152,12 +200,14 @@ export const PublicExperience: React.FC<PublicExperienceProps> = ({ draftPreview
   const handleStartExperience = useCallback(() => {
     audioEngine.unlock();
     audioEngine.playSfx('button_click');
+    // Request immersive fullscreen on phones to hide the browser URL bar!
+    void enterFullscreen();
     if (bundle) {
       void audioEngine.syncSceneAudio(bundle, 'bouquet');
     }
     setNoCount(0);
     setScene('bouquet');
-  }, [bundle]);
+  }, [bundle, enterFullscreen]);
 
   const handleAdvanceScene = useCallback(() => {
     audioEngine.playSfx('button_click');
@@ -220,11 +270,14 @@ export const PublicExperience: React.FC<PublicExperienceProps> = ({ draftPreview
         window.setTimeout(() => setScene('pink_carpet'), 450);
       },
       onFireworkBurst: () => audioEngine.playSfx('fireworks'),
-      onModelLoaded: (who: 'mark' | 'milly') =>
-        setModelsLoaded((prev) => ({ ...prev, [who]: true })),
+      onModelProgress: (who: 'mark' | 'milly', pct: number) =>
+        setModelProgress((prev) => ({ ...prev, [who]: Math.max(prev[who], pct) })),
+      onModelLoaded: (who: 'mark' | 'milly') => {
+        setModelProgress((prev) => ({ ...prev, [who]: 1 }));
+        setModelsLoaded((prev) => ({ ...prev, [who]: true }));
+      },
       onModelError: () => {
-        setAssetWarning(true);
-        setLoadProgress(100);
+        setLoadFailed(true);
       },
     }),
     []
@@ -234,7 +287,8 @@ export const PublicExperience: React.FC<PublicExperienceProps> = ({ draftPreview
     ? [bundle.texts['ui.loading_1'], bundle.texts['ui.loading_2'], bundle.texts['ui.loading_3']]
     : ['Preparing our gallery...', 'Bringing Mark & Milly to life...', 'Lighting the candles for 2027...'];
 
-  const isStillLoading = !bundle || (loadProgress < 100 && !(modelsLoaded.mark && modelsLoaded.milly));
+  // Stay on the loading screen until BOTH full characters have actually loaded (no empty room!)
+  const isStillLoading = !bundle || (!loadFailed && !(modelsLoaded.mark && modelsLoaded.milly));
 
   return (
     <div className="experience-lock bg-burgundy-950">
@@ -283,11 +337,21 @@ export const PublicExperience: React.FC<PublicExperienceProps> = ({ draftPreview
       {/* Subtle corner controls positioned away from important 3D focal points */}
       {bundle && scene !== 'opening' && (
         <div className="pointer-events-none fixed inset-x-0 top-0 z-30 flex items-center justify-between safe-area-pad">
-          <AudioControl
-            onLabel={bundle.texts['ui.music_on']}
-            offLabel={bundle.texts['ui.music_off']}
-            enabled={bundle.settings.music_enabled}
-          />
+          <div className="flex items-center gap-2">
+            <AudioControl
+              onLabel={bundle.texts['ui.music_on']}
+              offLabel={bundle.texts['ui.music_off']}
+              enabled={bundle.settings.music_enabled}
+            />
+            <button
+              type="button"
+              onClick={() => void toggleFullscreen()}
+              aria-label={isFullscreen ? 'Exit fullscreen' : 'Enter fullscreen'}
+              className="pointer-events-auto flex h-8 w-8 items-center justify-center rounded-full border border-gold-400/40 bg-burgundy-950/70 text-gold-200 shadow-lg backdrop-blur-md transition hover:border-gold-300/70 active:scale-95 sm:h-9 sm:w-9"
+            >
+              {isFullscreen ? <Minimize className="h-3.5 w-3.5" /> : <Maximize className="h-3.5 w-3.5" />}
+            </button>
+          </div>
 
           {bundle.settings.skip_enabled &&
             scene !== 'pink_carpet' &&
@@ -297,19 +361,32 @@ export const PublicExperience: React.FC<PublicExperienceProps> = ({ draftPreview
               <button
                 type="button"
                 onClick={handleAdvanceScene}
-                className="pointer-events-auto flex items-center gap-1.5 rounded-full border border-gold-400/35 bg-burgundy-950/60 px-3.5 py-1.5 text-xs font-medium text-cream-200/90 backdrop-blur-md transition hover:border-gold-300/70 hover:text-gold-100 active:scale-95"
+                className="pointer-events-auto flex items-center gap-1.5 rounded-full border border-gold-400/35 bg-burgundy-950/60 px-3 py-1.5 text-[11px] font-medium text-cream-200/90 backdrop-blur-md transition hover:border-gold-300/70 hover:text-gold-100 active:scale-95 sm:px-3.5 sm:text-xs"
               >
                 <span>{bundle.texts['ui.skip_button']}</span>
-                <ArrowRight className="h-3.5 w-3.5" />
+                <ArrowRight className="h-3 w-3 sm:h-3.5 sm:w-3.5" />
               </button>
             )}
         </div>
       )}
 
-      {/* Non-blocking graceful asset notice if a model failed to load */}
-      {assetWarning && bundle && (
-        <div className="fixed bottom-4 left-1/2 z-30 -translate-x-1/2 rounded-full border border-gold-400/40 bg-burgundy-950/90 px-4 py-2 text-xs text-cream-200 shadow-lg">
-          {bundle.texts['ui.error_asset']}
+      {/* Clear retry card ONLY if a model truly failed to download */}
+      {loadFailed && bundle && (
+        <div className="pointer-events-auto fixed inset-0 z-50 flex items-center justify-center bg-burgundy-950/95 p-6 text-center backdrop-blur-md">
+          <div className="max-w-sm rounded-2xl border border-gold-400/45 bg-burgundy-900 p-6 shadow-luxury">
+            <p className="font-display text-2xl text-gold-200">Connection hiccup</p>
+            <p className="mt-2 text-xs leading-relaxed text-cream-200/80">
+              {bundle.texts['ui.error_asset']}
+            </p>
+            <button
+              type="button"
+              onClick={() => window.location.reload()}
+              className="mt-5 inline-flex items-center gap-2 rounded-full bg-gold-400 px-5 py-2 text-xs font-semibold text-burgundy-950"
+            >
+              <RefreshCw className="h-3.5 w-3.5" />
+              <span>Retry loading</span>
+            </button>
+          </div>
         </div>
       )}
 

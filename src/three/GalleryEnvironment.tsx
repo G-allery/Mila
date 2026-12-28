@@ -154,14 +154,21 @@ export const GalleryEnvironment: React.FC<GalleryEnvironmentProps> = ({
     return tex;
   }, [metrics.corridorEndZ]);
 
-  // Architectural pilasters along the long aisle
+  // Architectural pilasters placed EXACTLY centered BETWEEN consecutive photo bays
+  // so NO column can ever collide with ANY picture frame (frames 1..15..N)!
   const pilasters = useMemo(() => {
-    const arr: number[] = [];
-    for (let z = -2; z <= metrics.archwayZ - 1.5; z += 5.2) {
-      arr.push(z);
+    const arr: number[] = [-2.2, 1.4];
+    // One column strictly before the first frame bay
+    arr.push(GALLERY_START_Z - PHOTO_SPACING * 0.5);
+    // One column strictly centered between each pair of consecutive frames
+    for (let i = 0; i < metrics.effectiveSlots; i++) {
+      const mid = GALLERY_START_Z + (i + 0.5) * PHOTO_SPACING;
+      if (mid < metrics.archwayZ - 0.8) {
+        arr.push(mid);
+      }
     }
     return arr;
-  }, [metrics.archwayZ]);
+  }, [metrics.effectiveSlots, metrics.archwayZ]);
 
   const ceilingLights = useMemo(() => {
     const arr: number[] = [];
