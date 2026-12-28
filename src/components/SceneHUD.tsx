@@ -235,21 +235,21 @@ export const SceneHUD: React.FC<SceneHUDProps> = ({
             </div>
           )}
 
-          <div className="pointer-events-auto mx-auto flex w-full max-w-xl items-center justify-between gap-3 rounded-2xl border border-gold-400/50 bg-burgundy-950/85 px-4 py-2.5 shadow-luxury backdrop-blur-md sm:px-5 sm:py-3.5">
+          <div className="pointer-events-auto mx-auto flex w-full max-w-md items-center justify-between gap-2.5 rounded-full border border-gold-400/55 bg-burgundy-950/92 px-3 py-1.5 shadow-luxury sm:max-w-lg sm:px-4 sm:py-2">
             <button
               type="button"
               onClick={onPrevPhoto}
               aria-label="Previous frame"
-              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-gold-400/40 bg-burgundy-900/80 text-gold-200 transition hover:border-gold-300 active:scale-95 sm:h-10 sm:w-10"
+              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-gold-400/40 bg-burgundy-900 text-gold-200 transition hover:border-gold-300 active:scale-95"
             >
-              <ChevronLeft className="h-4 w-4 sm:h-5 sm:w-5" />
+              <ChevronLeft className="h-4 w-4" />
             </button>
             <div className="min-w-0 flex-1 text-center">
-              <h3 className="truncate font-display text-lg font-medium text-cream-50 sm:text-2xl">
+              <h3 className="truncate font-display text-sm font-medium text-cream-50 sm:text-lg">
                 {focusedFrame.title}
               </h3>
               {focusedFrame.caption && (
-                <p className="mt-0.5 text-[11px] leading-relaxed text-cream-200/85 sm:text-sm">
+                <p className="truncate text-[10px] leading-tight text-cream-200/85 sm:text-xs">
                   {focusedFrame.caption}
                 </p>
               )}
@@ -258,9 +258,9 @@ export const SceneHUD: React.FC<SceneHUDProps> = ({
               type="button"
               onClick={onNextPhoto}
               aria-label="Next frame"
-              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-gold-400/40 bg-burgundy-900/80 text-gold-200 transition hover:border-gold-300 active:scale-95 sm:h-10 sm:w-10"
+              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-gold-400/40 bg-burgundy-900 text-gold-200 transition hover:border-gold-300 active:scale-95"
             >
-              <ChevronRight className="h-4 w-4 sm:h-5 sm:w-5" />
+              <ChevronRight className="h-4 w-4" />
             </button>
           </div>
         </div>
@@ -268,29 +268,26 @@ export const SceneHUD: React.FC<SceneHUDProps> = ({
     }
 
     return (
-      <div className="pointer-events-none fixed inset-0 z-20 flex flex-col items-center justify-start p-4 pt-16 sm:p-8 sm:pt-16 safe-area-pad">
+      <div className="pointer-events-none fixed inset-0 z-20 flex flex-col items-center justify-start px-28 pt-2.5 sm:px-44 sm:pt-3 safe-area-pad">
         {galleryIntroVisible && (
-          <div className="animate-spring-pop max-w-sm rounded-2xl border border-gold-400/35 bg-burgundy-950/72 px-4 py-2 text-center backdrop-blur-md sm:max-w-md sm:px-6 sm:py-3">
-            <p className="font-display text-sm italic text-cream-100 sm:text-xl">
+          <div className="animate-spring-pop max-w-[260px] rounded-full border border-gold-400/40 bg-burgundy-950/90 px-4 py-1.5 text-center shadow-lg sm:max-w-sm">
+            <p className="truncate font-display text-xs italic text-cream-100 sm:text-sm">
               {t['gallery.intro']}
-            </p>
-            <p className="mt-0.5 text-[9px] uppercase tracking-[0.16em] text-gold-300/85 sm:text-[11px]">
-              Mark is waiting at the lit room • Tap any frame
             </p>
           </div>
         )}
 
         {activePhoto && (
-          <div className="pointer-events-auto flex w-full max-w-lg items-center justify-between gap-3 rounded-2xl border border-gold-400/45 bg-burgundy-950/82 px-5 py-3 shadow-luxury backdrop-blur-md">
-            <div className="min-w-0">
-              <p className="text-[10px] font-semibold uppercase tracking-[0.26em] text-gold-300/85">
-                {activePhotoIndex + 1} / {totalFrameSlots}
-              </p>
-              <h3 className="truncate font-display text-xl font-medium text-cream-50 sm:text-2xl">
+          <div className="pointer-events-auto inline-flex max-w-[230px] items-center gap-2 rounded-full border border-gold-400/50 bg-burgundy-950/92 px-3 py-1 shadow-lg sm:max-w-xs sm:px-3.5 sm:py-1.5">
+            <span className="shrink-0 rounded-full bg-gold-400/20 px-1.5 py-0.5 text-[9px] font-semibold tracking-wider text-gold-200">
+              {activePhotoIndex + 1}/{totalFrameSlots}
+            </span>
+            <div className="min-w-0 text-left">
+              <h3 className="truncate font-display text-xs font-medium leading-tight text-cream-50 sm:text-sm">
                 {activePhoto.title}
               </h3>
               {activePhoto.caption && (
-                <p className="mt-0.5 line-clamp-2 text-xs leading-relaxed text-cream-200/85">
+                <p className="truncate text-[9px] leading-tight text-cream-200/80 sm:text-[10px]">
                   {activePhoto.caption}
                 </p>
               )}
