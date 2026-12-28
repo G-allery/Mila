@@ -26,6 +26,8 @@ class ExperienceAudioEngine {
   private deckB: HTMLAudioElement;
   private activeDeck: 'A' | 'B' = 'A';
   private activeTrackUrl: string | null = null;
+  private startingTrackUrl: string | null = null;
+  private transitionToken = 0;
   private fadeTimers = new Map<HTMLAudioElement, number>();
   private audioCtx: AudioContext | null = null;
   private sfxMap = new Map<SoundEffectKey, SoundEffect>();
@@ -217,24 +219,47 @@ class ExperienceAudioEngine {
 
     const effectiveVol = this.muted ? 0 : targetVol;
 
-    // If same track is already playing and continue is enabled, just adjust volume
+    // Prevent duplicate concurrent starts (e.g. click handler + scene effect firing same millisecond!)
+    const alreadyOnThisTrack =
+      this.activeTrackUrl === targetTrack.public_url ||
+      this.startingTrackUrl === targetTrack.public_url;
+
     if (
-      this.activeTrackUrl === targetTrack.public_url &&
-      this.isPlaying &&
+      alreadyOnThisTrack &&
+      (this.isPlaying || this.startingTrackUrl === targetTrack.public_url) &&
       (bundle.settings.continue_music_between_scenes || mode === 'continue')
     ) {
+      // Guarantee the inactive deck is ALWAYS silenced so two copies can never overlap
+      const other = this.getDeck(this.activeDeck === 'A' ? 'B' : 'A');
+      this.clearFade(other);
+      other.pause();
+      other.volume = 0;
+
       const cur = this.getDeck(this.activeDeck);
-      this.fadeTo(cur, effectiveVol, 600);
+      if (!cur.paused) {
+        this.fadeTo(cur, effectiveVol, 600);
+      }
       return;
     }
 
-    // Crossfade to new track on the alternate deck
+    // Crossfade to new track on the alternate deck (with race-safe token!)
+    const myToken = ++this.transitionToken;
     const outgoing = this.getDeck(this.activeDeck);
     const nextDeckName: 'A' | 'B' = this.activeDeck === 'A' ? 'B' : 'A';
     const incoming = this.getDeck(nextDeckName);
 
+    // If switching to the exact same URL, reuse cleanly without doubling
+    if (outgoing.src === targetTrack.public_url && !outgoing.paused) {
+      this.clearFade(incoming);
+      incoming.pause();
+      incoming.volume = 0;
+      this.fadeTo(outgoing, effectiveVol, 600);
+      return;
+    }
+
     this.activeDeck = nextDeckName;
     this.activeTrackUrl = targetTrack.public_url;
+    this.startingTrackUrl = targetTrack.public_url;
     this.activeTrackName = targetTrack.name;
 
     this.fadeTo(outgoing, 0, this.fadeOutMs, () => {
@@ -243,21 +268,35 @@ class ExperienceAudioEngine {
     });
 
     try {
+      incoming.pause();
       incoming.src = targetTrack.public_url;
       incoming.currentTime = 0;
       incoming.volume = 0;
       await incoming.play();
+      // If a newer transition happened while awaiting play(), kill this stale deck immediately
+      if (myToken !== this.transitionToken) {
+        incoming.pause();
+        incoming.volume = 0;
+        return;
+      }
       this.isPlaying = true;
+      this.startingTrackUrl = null;
       this.fadeTo(incoming, effectiveVol, this.fadeInMs);
     } catch (err) {
-      console.warn('[Audio] Failed to start music track:', err);
-      this.isPlaying = false;
+      if (myToken === this.transitionToken) {
+        console.warn('[Audio] Failed to start music track:', err);
+        this.isPlaying = false;
+        this.startingTrackUrl = null;
+        this.activeTrackUrl = null;
+      }
     }
     this.emit();
   }
 
   public fadeOutAll() {
+    this.transitionToken++;
     this.activeTrackUrl = null;
+    this.startingTrackUrl = null;
     this.isPlaying = false;
     for (const el of [this.deckA, this.deckB]) {
       this.fadeTo(el, 0, this.fadeOutMs, () => {
@@ -268,7 +307,9 @@ class ExperienceAudioEngine {
   }
 
   public stopAll() {
+    this.transitionToken++;
     this.activeTrackUrl = null;
+    this.startingTrackUrl = null;
     this.isPlaying = false;
     for (const el of [this.deckA, this.deckB]) {
       this.clearFade(el);
