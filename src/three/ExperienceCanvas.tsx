@@ -50,6 +50,7 @@ export interface SceneChoreographyCallbacks {
   onCinemaMovieError?: (msg: string) => void;
   onOpenArchive?: () => void;
   onTrainPhase?: (phase: string) => void;
+  onTrainFade?: (blackOpacity: number) => void;
   onTrainComplete?: () => void;
 }
 
@@ -169,7 +170,8 @@ const SceneDirector: React.FC<DirectorProps> = ({
   // Silky canvas-only mouse look, 1-finger touch look, 2-finger pinch zoom & scroll-wheel zoom
   useEffect(() => {
     const dom = gl.domElement;
-    if (scene !== 'gallery') {
+    const isWalkable = scene === 'gallery' || scene === 'hub' || scene === 'conversation_room';
+    if (!isWalkable) {
       draggingRef.current = false;
       touchMapRef.current.clear();
       pinchDistRef.current = null;
@@ -323,12 +325,17 @@ const SceneDirector: React.FC<DirectorProps> = ({
       setBouquetVisible(false);
       setMarkAnim('idle');
       setMillyAnim('idle');
-      markPosTarget.current.set(-0.75, 0, -1.2);
-      millyPosTarget.current.set(0.75, 0, -1.2);
-      markRotTarget.current = 0;
+      millyWalkPos.current.set(0.0, 0, -2.6);
+      millyWalkYaw.current = 0;
+      lookYawRef.current = 0;
+      lookPitchRef.current = 0;
+      zoomDistRef.current = 4.2;
+      markPosTarget.current.set(-1.35, 0, 1.8);
+      millyPosTarget.current.set(0.0, 0, -2.6);
+      markRotTarget.current = Math.PI;
       millyRotTarget.current = 0;
-      if (markGroupRef.current) markGroupRef.current.position.set(-0.75, 0, -1.2);
-      if (millyGroupRef.current) millyGroupRef.current.position.set(0.75, 0, -1.2);
+      if (markGroupRef.current) markGroupRef.current.position.set(-1.35, 0, 1.8);
+      if (millyGroupRef.current) millyGroupRef.current.position.set(0.0, 0, -2.6);
     } else if (scene === 'cinema') {
       setBouquetVisible(false);
       setMarkAnim('walk');
@@ -343,12 +350,17 @@ const SceneDirector: React.FC<DirectorProps> = ({
       setBouquetVisible(false);
       setMarkAnim('idle');
       setMillyAnim('idle');
-      markPosTarget.current.set(-1.35, 0, 1.3);
-      millyPosTarget.current.set(1.35, 0, 1.3);
-      markRotTarget.current = 0.25;
-      millyRotTarget.current = -0.25;
-      if (markGroupRef.current) markGroupRef.current.position.set(-1.35, 0, 1.3);
-      if (millyGroupRef.current) millyGroupRef.current.position.set(1.35, 0, 1.3);
+      millyWalkPos.current.set(0.45, 0, -1.6);
+      millyWalkYaw.current = 0;
+      lookYawRef.current = 0;
+      lookPitchRef.current = 0;
+      zoomDistRef.current = 4.0;
+      markPosTarget.current.set(-1.6, 0, 1.2);
+      millyPosTarget.current.set(0.45, 0, -1.6);
+      markRotTarget.current = 0.5;
+      millyRotTarget.current = 0;
+      if (markGroupRef.current) markGroupRef.current.position.set(-1.6, 0, 1.2);
+      if (millyGroupRef.current) millyGroupRef.current.position.set(0.45, 0, -1.6);
     } else if (scene === 'train_station') {
       setBouquetVisible(false);
       setMarkAnim('walk');
@@ -488,16 +500,80 @@ const SceneDirector: React.FC<DirectorProps> = ({
     }
 
     // ================= NEW EXPANSION SCENES =================
-    if (scene === 'hub') {
-      camPosTarget.current.set(0, 2.75, -6.2);
-      camLookTarget.current.set(0, 2.5, 5.4);
-      markRotTarget.current = Math.sin(t * 0.4) * 0.08;
-      millyRotTarget.current = -Math.sin(t * 0.4) * 0.08;
-    }
+    // Free-walk helper inside Atrium Hub & Messages Room (NOT inside Cinema!)
+    if (scene === 'hub' || scene === 'conversation_room') {
+      const inp = walkInputRef.current;
+      const inputMag = Math.min(1, Math.hypot(inp.x, inp.y));
+      const isMoving = inputMag > 0.08;
 
-    if (scene === 'conversation_room') {
-      camPosTarget.current.set(Math.sin(t * 0.14) * 0.9, 2.35, -3.2);
-      camLookTarget.current.set(0, 1.55, 3.4);
+      camera.getWorldDirection(camFwd.current);
+      camFwd.current.y = 0;
+      if (camFwd.current.lengthSq() < 0.0001) camFwd.current.set(0, 0, 1);
+      camFwd.current.normalize();
+      camRight.current.crossVectors(camFwd.current, upVec).normalize();
+
+      moveVec.current
+        .set(0, 0, 0)
+        .addScaledVector(camFwd.current, inp.y)
+        .addScaledVector(camRight.current, inp.x);
+
+      if (isMoving && moveVec.current.lengthSq() > 0.001) {
+        moveVec.current.normalize();
+        const spd = 3.55 * inputMag;
+        const nx = millyWalkPos.current.x + moveVec.current.x * spd * dt;
+        const nz = millyWalkPos.current.z + moveVec.current.z * spd * dt;
+        if (scene === 'hub') {
+          millyWalkPos.current.x = THREE.MathUtils.clamp(nx, -7.2, 7.2);
+          millyWalkPos.current.z = THREE.MathUtils.clamp(nz, -4.5, 4.6);
+        } else {
+          // Keep outside central archive table collision cylinder (0, 3.2, r=1.9)
+          const cx = THREE.MathUtils.clamp(nx, -5.2, 5.2);
+          const cz = THREE.MathUtils.clamp(nz, -3.2, 6.2);
+          if (Math.hypot(cx, cz - 3.2) > 2.05) {
+            millyWalkPos.current.x = cx;
+            millyWalkPos.current.z = cz;
+          }
+        }
+        const yaw = Math.atan2(moveVec.current.x, moveVec.current.z);
+        const diff = Math.atan2(
+          Math.sin(yaw - millyWalkYaw.current),
+          Math.cos(yaw - millyWalkYaw.current)
+        );
+        millyWalkYaw.current += diff * (1 - Math.exp(-dt * 10));
+        setMillyAnim((prev) => (prev === 'walk' ? prev : 'walk'));
+      } else {
+        setMillyAnim((prev) => (prev === 'idle' ? prev : 'idle'));
+      }
+
+      millyPosTarget.current.copy(millyWalkPos.current);
+      millyRotTarget.current = millyWalkYaw.current;
+
+      const dist = zoomDistRef.current;
+      const yaw = lookYawRef.current;
+      const pitch = lookPitchRef.current;
+      camPosTarget.current.set(
+        millyWalkPos.current.x - Math.sin(yaw) * Math.cos(pitch) * dist,
+        THREE.MathUtils.clamp(1.78 + Math.sin(pitch) * dist * 0.65, 0.9, 4.6),
+        millyWalkPos.current.z - Math.cos(yaw) * Math.cos(pitch) * dist
+      );
+      camLookTarget.current.set(
+        millyWalkPos.current.x + Math.sin(yaw) * 2.2,
+        1.48 - Math.sin(pitch) * 1.4,
+        millyWalkPos.current.z + Math.cos(yaw) * 2.2
+      );
+
+      // Walk-up door triggers inside the Atrium Hub (after short entry grace period)
+      if (scene === 'hub' && sceneTimerRef.current > 0.75) {
+        const px = millyWalkPos.current.x;
+        const pz = millyWalkPos.current.z;
+        if (pz > 3.9 && px < -3.8) {
+          callbacks.onSelectHubDoor?.('cinema');
+        } else if (pz > 3.9 && px > 3.8) {
+          callbacks.onSelectHubDoor?.('conversation');
+        } else if (pz > 4.2 && Math.abs(px) < 1.5 && trainUnlocked) {
+          callbacks.onSelectHubDoor?.('train');
+        }
+      }
     }
 
     if (scene === 'cinema') {
@@ -590,20 +666,23 @@ const SceneDirector: React.FC<DirectorProps> = ({
 
     if (scene === 'train_station') {
       const s = sceneTimerRef.current;
-      if (s < 3.6) {
+      // 0->3.4s: approach & open doors | 3.4->6.0s: board & sit | 6.0->21.5s: moving ride & memories
+      // 21.5->23.0s: fade to PURE BLACK and hold dark for 1.5s (23.0->24.5s) -> open on Sunrise/Sunset!
+      if (s < 3.4) {
         if (trainPhaseRef.current !== 'approach') {
           trainPhaseRef.current = 'approach';
           setTrainDoorsOpen(true);
+          callbacks.onTrainFade?.(0);
           callbacks.onTrainPhase?.('doors_opened');
         }
-        const k = Math.min(1, s / 3.4);
+        const k = Math.min(1, s / 3.2);
         markPosTarget.current.set(-0.68, 0, THREE.MathUtils.lerp(-2.2, 2.6, k));
         millyPosTarget.current.set(0.68, 0, THREE.MathUtils.lerp(-2.2, 2.6, k));
         markRotTarget.current = 0;
         millyRotTarget.current = 0;
         camPosTarget.current.set(-3.2 + k * 2.0, 2.3, -4.8);
         camLookTarget.current.set(0, 1.8, 3.6);
-      } else if (s < 6.4) {
+      } else if (s < 6.0) {
         if (trainPhaseRef.current !== 'boarding') {
           trainPhaseRef.current = 'boarding';
           setMarkAnim('sit');
@@ -615,26 +694,25 @@ const SceneDirector: React.FC<DirectorProps> = ({
         millyPosTarget.current.set(0.48, 0.35, 4.1);
         camPosTarget.current.set(0, 2.15, 0.8);
         camLookTarget.current.set(0, 1.85, 6.2);
-      } else if (s < 22.0) {
+      } else if (s < 21.8) {
         if (trainPhaseRef.current !== 'riding') {
           trainPhaseRef.current = 'riding';
           callbacks.onTrainPhase?.('departed');
         }
-        trainJourneyRef.current = THREE.MathUtils.clamp((s - 6.4) / 15.6, 0, 1);
-        camPosTarget.current.set(Math.sin(t * 0.3) * 0.35, 2.05, 1.35);
-        camLookTarget.current.set(0, 2.35, 12.0);
-      } else if (s < 25.0) {
-        if (trainPhaseRef.current !== 'arrived') {
-          trainPhaseRef.current = 'arrived';
-          setTrainDoorsOpen(true);
-          setMarkAnim('walk');
-          setMillyAnim('walk');
+        trainJourneyRef.current = THREE.MathUtils.clamp((s - 6.0) / 15.8, 0, 1);
+        camPosTarget.current.set(Math.sin(t * 0.4) * 0.25, 2.02, 1.25);
+        camLookTarget.current.set(1.2, 2.25, 12.0);
+        callbacks.onTrainFade?.(0);
+      } else if (s < 23.0) {
+        trainJourneyRef.current = 1;
+        callbacks.onTrainFade?.(THREE.MathUtils.clamp((s - 21.8) / 1.2, 0, 1));
+      } else if (s < 24.5) {
+        // Hold pure black for EXACTLY 1.5 seconds before opening on the sunrise/sunset scene
+        if (trainPhaseRef.current !== 'dark_hold') {
+          trainPhaseRef.current = 'dark_hold';
           callbacks.onTrainPhase?.('arrived');
         }
-        markPosTarget.current.set(-0.6, 0, 1.5);
-        millyPosTarget.current.set(0.6, 0, 1.5);
-        camPosTarget.current.set(0, 2.2, -3.6);
-        camLookTarget.current.set(0, 1.8, 2.8);
+        callbacks.onTrainFade?.(1);
       } else if (trainPhaseRef.current !== 'done') {
         trainPhaseRef.current = 'done';
         callbacks.onTrainComplete?.();
@@ -967,7 +1045,10 @@ const SceneDirector: React.FC<DirectorProps> = ({
       }
     }
 
-    const moveLerp = scene === 'gallery' ? 1 - Math.exp(-dt * 12) : 1 - Math.exp(-dt * 2.8);
+    const moveLerp =
+      scene === 'gallery' || scene === 'hub' || scene === 'conversation_room'
+        ? 1 - Math.exp(-dt * 12)
+        : 1 - Math.exp(-dt * 2.8);
     if (markGroupRef.current) {
       markGroupRef.current.position.lerp(markPosTarget.current, moveLerp);
       const d = Math.atan2(
@@ -993,7 +1074,16 @@ const SceneDirector: React.FC<DirectorProps> = ({
       );
     }
 
-    const camLerp = 1 - Math.exp(-dt * (focusedFrameIndex !== null ? 5.2 : scene === 'gallery' ? 5.5 : 2.6));
+    const camLerp =
+      1 -
+      Math.exp(
+        -dt *
+          (focusedFrameIndex !== null
+            ? 5.2
+            : scene === 'gallery' || scene === 'hub' || scene === 'conversation_room'
+            ? 5.5
+            : 2.6)
+      );
     camera.position.lerp(camPosTarget.current, camLerp);
     currentLook.current.lerp(camLookTarget.current, camLerp * 1.15);
     camera.lookAt(currentLook.current);

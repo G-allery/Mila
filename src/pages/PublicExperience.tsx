@@ -114,6 +114,7 @@ export const PublicExperience: React.FC<PublicExperienceProps> = ({ draftPreview
   const [archiveOpen, setArchiveOpen] = useState(false);
   const [hubNotice, setHubNotice] = useState<string | null>(null);
   const [trainPhase, setTrainPhase] = useState<string>('');
+  const [trainFadeBlack, setTrainFadeBlack] = useState(0);
   const walkInputRef = useRef<WalkInput>({ x: 0, y: 0 });
   const convStartMsRef = useRef<number>(Date.now());
   const trainStartMsRef = useRef<number>(Date.now());
@@ -337,24 +338,26 @@ export const PublicExperience: React.FC<PublicExperienceProps> = ({ draftPreview
         setScene('cinema');
       } else if (door === 'conversation') {
         convStartMsRef.current = Date.now();
-        analyticsTracker.updateConversationMetrics({ entered: true });
+        // Entering the Messages room counts immediately as done (unlocking its symbol on the Letter door!)
+        setConversationCompleted(true);
+        analyticsTracker.updateConversationMetrics({ entered: true, completed: true });
         analyticsTracker.logExpansionEvent('conversation_room_entered', 'conversation_room');
+        analyticsTracker.logExpansionEvent('conversation_room_completed', 'conversation_room');
         setArchiveOpen(false);
         setScene('conversation_room');
       } else {
         analyticsTracker.logExpansionEvent('final_room_inspected', 'hub', { unlocked: trainUnlocked });
         if (trainUnlocked) {
-          trainStartMsRef.current = Date.now();
-          analyticsTracker.updateTrainMetrics({ unlocked: true, entered: true });
+          analyticsTracker.updateTrainMetrics({ unlocked: true });
           analyticsTracker.logExpansionEvent('final_room_unlocked', 'hub');
-          analyticsTracker.logExpansionEvent('final_room_entered', 'train_station');
-          setScene('train_station');
+          // Front door leads into the Letter room (Pink Carpet -> YES -> Letter)!
+          setScene('pink_carpet');
         } else {
           analyticsTracker.logExpansionEvent('final_room_locked', 'hub', {
             cinema_completed: cinemaCompleted,
             conversation_completed: conversationCompleted,
           });
-          setHubNotice('Complete both the Vintage Cinema and Conversation Archive to unlock The Last Train of 2026.');
+          setHubNotice('Enter both the Vintage Cinema and Messages room first to unlock the Letter.');
           window.setTimeout(() => setHubNotice(null), 4200);
         }
       }
@@ -367,12 +370,23 @@ export const PublicExperience: React.FC<PublicExperienceProps> = ({ draftPreview
     setScene((prev) => {
       if (prev === 'opening') return 'bouquet';
       if (prev === 'bouquet') return 'gallery';
-      if (prev === 'gallery') return 'pink_carpet';
+      if (prev === 'gallery') {
+        return expansion?.settings.hub_enabled !== false ? 'hub' : 'pink_carpet';
+      }
       if (prev === 'pink_carpet') return 'yes';
       if (prev === 'yes') return 'letter';
       if (prev === 'letter') {
-        if (expansion?.settings.hub_enabled !== false) return 'hub';
-        return bundle?.settings.final_scene_enabled ? 'final' : 'letter';
+        if (!bundle?.settings.final_scene_enabled) return 'letter';
+        // Admin-controlled Train toggle: if disabled, jump straight to sunrise/sunset finale!
+        if (expansion?.settings.train_enabled !== false) {
+          trainStartMsRef.current = Date.now();
+          setTrainFadeBlack(0);
+          analyticsTracker.updateTrainMetrics({ entered: true });
+          analyticsTracker.logExpansionEvent('final_room_entered', 'train_station');
+          return 'train_station';
+        }
+        analyticsTracker.logExpansionEvent('finale_reached', 'final', { train_skipped: true });
+        return 'final';
       }
       if (prev === 'cinema' || prev === 'conversation_room') return 'hub';
       if (prev === 'train_station') return 'final';
@@ -411,6 +425,7 @@ export const PublicExperience: React.FC<PublicExperienceProps> = ({ draftPreview
     setCinemaError(null);
     setArchiveOpen(false);
     setTrainPhase('');
+    setTrainFadeBlack(0);
     try {
       sessionStorage.removeItem(ROOM_STATE_KEY);
     } catch {
@@ -455,7 +470,9 @@ export const PublicExperience: React.FC<PublicExperienceProps> = ({ draftPreview
       onGalleryProgress: (pct: number) => setGalleryProgress(pct),
       onGalleryComplete: () => {
         timersRef.current.push(
-          window.setTimeout(() => setScene('pink_carpet'), 450)
+          window.setTimeout(() => {
+            setScene(expansion?.settings.hub_enabled !== false ? 'hub' : 'pink_carpet');
+          }, 450)
         );
       },
       onFinaleTimeUpdate: (t: number) => {
@@ -543,15 +560,19 @@ export const PublicExperience: React.FC<PublicExperienceProps> = ({ draftPreview
           analyticsTracker.logExpansionEvent('train_sunset_transition_started', 'train_station');
         }
       },
+      onTrainFade: (opacity: number) => {
+        setTrainFadeBlack(opacity);
+      },
       onTrainComplete: () => {
         const dur = Math.max(1, Math.round((Date.now() - trainStartMsRef.current) / 1000));
         analyticsTracker.updateTrainMetrics({ completed: true, secInc: dur });
         analyticsTracker.logExpansionEvent('train_exited', 'train_station', {}, dur);
         analyticsTracker.logExpansionEvent('finale_reached', 'final');
         setScene('final');
+        window.setTimeout(() => setTrainFadeBlack(0), 120);
       },
     }),
-    [handleSelectHubDoor]
+    [handleSelectHubDoor, expansion]
   );
 
   const loadingMessages = bundle
@@ -678,11 +699,15 @@ export const PublicExperience: React.FC<PublicExperienceProps> = ({ draftPreview
         </div>
       )}
 
-      {/* Free-walk controls (joystick on the RIGHT!) — hidden while focusing or entering PIN */}
+      {/* Free-walk controls in Gallery, Atrium Hub & Messages Room — hidden inside Cinema (player loses control!) */}
       {bundle && (
         <WalkControls
-          active={scene === 'gallery' && focusedFrameIndex === null && !showPinVault}
-          progressPct={galleryProgress}
+          active={
+            (scene === 'gallery' && focusedFrameIndex === null && !showPinVault) ||
+            scene === 'hub' ||
+            (scene === 'conversation_room' && !archiveOpen)
+          }
+          progressPct={scene === 'gallery' ? galleryProgress : 100}
           inputRef={walkInputRef}
         />
       )}
@@ -715,8 +740,8 @@ export const PublicExperience: React.FC<PublicExperienceProps> = ({ draftPreview
                   : 'border-gold-400/30 bg-burgundy-950/80 text-cream-300/75'
               }`}
             >
-              {trainUnlocked ? <TrainFront className="h-3.5 w-3.5" /> : <Lock className="h-3.5 w-3.5" />}
-              <span>{trainUnlocked ? 'Board The Last Train' : 'The Last Train (Locked)'}</span>
+              {trainUnlocked ? <CheckCircle2 className="h-3.5 w-3.5" /> : <Lock className="h-3.5 w-3.5" />}
+              <span>{trainUnlocked ? 'Enter The Letter' : 'The Letter (Locked)'}</span>
             </button>
             <button
               type="button"
@@ -820,13 +845,19 @@ export const PublicExperience: React.FC<PublicExperienceProps> = ({ draftPreview
         </div>
       )}
 
-      {/* Subtle Train Journey status caption */}
+      {/* Subtle Train Journey status caption + 1.5s fade-to-black curtain into Sunrise/Sunset */}
       {scene === 'train_station' && trainPhase === 'departed' && (
         <div className="pointer-events-none fixed inset-x-0 bottom-0 z-30 flex justify-center pb-5 safe-area-pad">
           <p className="rounded-full border border-gold-400/30 bg-burgundy-950/75 px-5 py-1.5 font-display text-sm italic text-gold-200 backdrop-blur-md">
             The Last Train of 2026
           </p>
         </div>
+      )}
+      {trainFadeBlack > 0.01 && (
+        <div
+          className="pointer-events-none fixed inset-0 z-40 bg-black"
+          style={{ opacity: trainFadeBlack }}
+        />
       )}
 
       {/* Immersive Style-C WhatsApp Archive Overlay */}

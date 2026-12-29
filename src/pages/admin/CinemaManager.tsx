@@ -161,7 +161,7 @@ export const CinemaManager: React.FC<CinemaManagerProps> = ({ onNotify }) => {
           </h3>
         </div>
 
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
           <label className="flex items-center gap-2.5 rounded-xl border border-gold-400/20 bg-burgundy-950/70 p-3">
             <input
               type="checkbox"
@@ -169,7 +169,7 @@ export const CinemaManager: React.FC<CinemaManagerProps> = ({ onNotify }) => {
               onChange={(e) => setSettings({ ...settings, hub_enabled: e.target.checked })}
               className="accent-gold-400"
             />
-            <span>Enable Atrium Hub (Cinema, Conversations &amp; Train)</span>
+            <span>Enable Atrium Hub (Cinema &amp; Messages)</span>
           </label>
           <label className="flex items-center gap-2.5 rounded-xl border border-gold-400/20 bg-burgundy-950/70 p-3">
             <input
@@ -178,7 +178,16 @@ export const CinemaManager: React.FC<CinemaManagerProps> = ({ onNotify }) => {
               onChange={(e) => setSettings({ ...settings, require_both_rooms: e.target.checked })}
               className="accent-gold-400"
             />
-            <span>Require BOTH Cinema &amp; Conversations to unlock Train</span>
+            <span>Require BOTH rooms to unlock Letter</span>
+          </label>
+          <label className="flex items-center gap-2.5 rounded-xl border border-gold-400/35 bg-burgundy-950/70 p-3">
+            <input
+              type="checkbox"
+              checked={settings.train_enabled}
+              onChange={(e) => setSettings({ ...settings, train_enabled: e.target.checked })}
+              className="accent-gold-400"
+            />
+            <span>Enable Train scene (off = jump straight to sunrise)</span>
           </label>
         </div>
 

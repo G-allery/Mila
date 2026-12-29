@@ -635,7 +635,7 @@ export const SceneHUD: React.FC<SceneHUDProps> = ({
                 <span>
                   {!t['letter.continue_button'] ||
                   /firework/i.test(t['letter.continue_button'])
-                    ? 'Step into the memories'
+                    ? 'Watch the sunset'
                     : t['letter.continue_button']}
                 </span>
               </button>

@@ -68,8 +68,8 @@ export const AtriumHubScene: React.FC<AtriumHubSceneProps> = ({
   const trainTex = useMemo(
     () =>
       createSignTexture(
-        'THE LAST TRAIN',
-        trainUnlocked ? 'Unlocked — Step inside' : 'Locked — Complete both wings',
+        'THE LETTER',
+        trainUnlocked ? 'Unlocked — Step inside' : 'Locked — Visit both rooms',
         trainUnlocked
       ),
     [trainUnlocked]

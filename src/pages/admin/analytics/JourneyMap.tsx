@@ -152,7 +152,7 @@ export const JourneyMap: React.FC<JourneyMapProps> = ({
                 : 'border-cream-200/15 bg-burgundy-900/50 text-cream-300/50'
             }`}
           >
-            Final Room {session.final_room_unlocked ? 'Unlocked' : 'Locked'}
+            Letter {session.final_room_unlocked ? 'Unlocked' : 'Locked'}
           </span>
           <ArrowRight className="h-3 w-3 text-cream-300/40" />
           <span
