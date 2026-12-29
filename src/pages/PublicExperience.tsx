@@ -6,6 +6,7 @@ import { loadExperienceBundle } from '../lib/repository';
 import { useOrientation } from '../lib/useOrientation';
 import type { ExperienceBundle, GalleryPhoto, SceneId } from '../types/cms';
 import { ExperienceCanvas } from '../three/ExperienceCanvas';
+import { preloadSuppliedBouquet } from '../three/Bouquet3D';
 import { RotateOverlay } from '../components/RotateOverlay';
 import { LoadingScreen } from '../components/LoadingScreen';
 import { AudioControl } from '../components/AudioControl';
@@ -96,6 +97,8 @@ export const PublicExperience: React.FC<PublicExperienceProps> = ({ draftPreview
 
   useEffect(() => {
     let active = true;
+    // Preload bouquet.glb quietly during Opening so Scene 1 never freezes the main thread!
+    void preloadSuppliedBouquet().catch(() => {});
     loadExperienceBundle(draftPreview).then((data) => {
       if (!active) return;
       setBundle(data);

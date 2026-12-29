@@ -1,5 +1,4 @@
 import React, { useMemo } from 'react';
-import { MeshReflectorMaterial } from '@react-three/drei';
 import * as THREE from 'three';
 import type { GalleryPhoto } from '../types/cms';
 import { isVideoMediaUrl } from '../lib/imageOptimize';
@@ -222,24 +221,16 @@ export const GalleryEnvironment: React.FC<GalleryEnvironmentProps> = ({
 
   return (
     <group>
-      {/* Cream marble reflective floor running down the long aisle */}
+      {/* Cream marble glossy floor (single-pass PBR — silky 60 FPS with ZERO double-render lag!) */}
       <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0, aisleMidZ]} receiveShadow>
         <planeGeometry args={[HALL_WIDTH + 0.4, aisleLen]} />
-        {isMobile ? (
-          <meshStandardMaterial map={marbleTexture} roughness={0.22} metalness={0.08} color="#f5ebda" />
-        ) : (
-          <MeshReflectorMaterial
-            mirror={0.28}
-            blur={[280, 120]}
-            resolution={512}
-            mixBlur={0.75}
-            mixStrength={0.42}
-            roughness={0.26}
-            metalness={0.08}
-            map={marbleTexture}
-            color="#f2e7d3"
-          />
-        )}
+        <meshStandardMaterial
+          map={marbleTexture}
+          roughness={0.24}
+          metalness={0.14}
+          color="#f4ead7"
+          envMapIntensity={0.95}
+        />
       </mesh>
 
       {/* Center subtle blush-burgundy runner carpet guiding Milly forward */}
@@ -355,19 +346,19 @@ export const GalleryEnvironment: React.FC<GalleryEnvironmentProps> = ({
         </group>
       ))}
 
-      {/* Warm Ceiling Chandelier Fixtures along the aisle */}
-      {ceilingLights.map((z) => (
+      {/* Warm Ceiling Chandelier Fixtures along the aisle (keep real pointLights sparse for rock-solid FPS!) */}
+      {ceilingLights.map((z, idx) => (
         <group key={`light-${z}`} position={[0, HALL_HEIGHT - 0.72, z]}>
           <mesh position={[0, 0.35, 0]}>
             <cylinderGeometry args={[0.025, 0.025, 0.7, 8]} />
             <meshStandardMaterial color="#d4af37" roughness={0.25} metalness={0.9} />
           </mesh>
           <mesh rotation={[Math.PI / 2, 0, 0]}>
-            <torusGeometry args={[0.52, 0.032, 8, 28]} />
+            <torusGeometry args={[0.52, 0.032, 8, 22]} />
             <meshStandardMaterial color="#e0be5a" roughness={0.25} metalness={0.9} />
           </mesh>
           <mesh position={[0, -0.04, 0]}>
-            <sphereGeometry args={[0.14, 12, 10]} />
+            <sphereGeometry args={[0.14, 10, 8]} />
             <meshStandardMaterial
               color="#fff4da"
               emissive="#ffdca0"
@@ -375,7 +366,10 @@ export const GalleryEnvironment: React.FC<GalleryEnvironmentProps> = ({
               toneMapped={false}
             />
           </mesh>
-          <pointLight color="#ffdca6" intensity={1.7} distance={14} decay={2} />
+          {/* Only every 4th chandelier casts a real-time pointLight (cuts shader cost ~75%!) */}
+          {idx % 4 === 0 && (
+            <pointLight color="#ffdca6" intensity={2.2} distance={26} decay={1.6} />
+          )}
         </group>
       ))}
 

@@ -355,16 +355,20 @@ const SceneDirector: React.FC<DirectorProps> = ({
     }
   }, [focusedFrameIndex, frameSlots]);
 
+  // Pre-allocated color objects (zero GC per frame)
+  const bgGalleryColor = useMemo(() => new THREE.Color('#21060f'), []);
+  const bgFinaleColor = useMemo(() => new THREE.Color('#090c1a'), []);
+
   useFrame((state, delta) => {
     const dt = Math.min(delta, 0.05);
     const t = state.clock.elapsedTime;
     sceneTimerRef.current += dt;
 
-    const targetBgHex = scene === 'final' ? '#17040b' : '#21060f';
+    const targetBg = scene === 'final' ? bgFinaleColor : bgGalleryColor;
     if (threeScene.background instanceof THREE.Color) {
-      threeScene.background.lerp(new THREE.Color(targetBgHex), dt * 2.5);
+      threeScene.background.lerp(targetBg, dt * 2.5);
     } else {
-      threeScene.background = new THREE.Color(targetBgHex);
+      threeScene.background = targetBg.clone();
     }
 
     if (scene === 'opening') {
@@ -741,10 +745,8 @@ const SceneDirector: React.FC<DirectorProps> = ({
           <hemisphereLight args={['#ffecd2', '#3a0b1a', 0.62]} />
           <directionalLight
             position={[3, 6.5, -2]}
-            intensity={1.05}
+            intensity={1.1}
             color="#ffe6bd"
-            castShadow={!isMobile}
-            shadow-mapSize={[1024, 1024]}
           />
           <Environment preset="lobby" environmentIntensity={0.42} />
         </>
@@ -851,11 +853,10 @@ export const ExperienceCanvas: React.FC<ExperienceCanvasProps> = (props) => {
   return (
     <div className="fixed inset-0 h-full w-full touch-none">
       <Canvas
-        shadows={!props.isMobile}
-        dpr={props.isMobile ? [1, 1.5] : [1, 2]}
+        dpr={[1, 1.5]}
         camera={{ fov: props.isMobile ? 56 : 50, near: 0.1, far: 180, position: [0, 2.2, -3.2] }}
         gl={{
-          antialias: !props.isMobile,
+          antialias: true,
           powerPreference: 'high-performance',
           toneMapping: THREE.ACESFilmicToneMapping,
           toneMappingExposure: 1.05,

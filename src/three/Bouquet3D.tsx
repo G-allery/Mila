@@ -71,6 +71,10 @@ function loadSuppliedBouquet(): Promise<THREE.Group> {
   return cachedBouquetPromise;
 }
 
+export function preloadSuppliedBouquet(): Promise<THREE.Group> {
+  return loadSuppliedBouquet();
+}
+
 // Loads the exact supplied 3D bouquet from /models/bouquet.glb (Avatars/Flower)
 // with subtle warm golden sparkle aura and graceful fallback.
 export const Bouquet3D: React.FC<Bouquet3DProps> = ({

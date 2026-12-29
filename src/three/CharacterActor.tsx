@@ -225,7 +225,11 @@ export const CharacterActor: React.FC<CharacterActorProps> = ({
     nextAction.reset();
     nextAction.enabled = true;
     nextAction.setEffectiveWeight(1);
-    nextAction.setEffectiveTimeScale(targetName === 'Walk' ? 1.05 : 1.0);
+    nextAction.setEffectiveTimeScale(targetName === 'Walk' ? 1.0 : 1.0);
+    // Start mid-stride on Walk so characters step smoothly instead of repeating a "start walking" pause
+    if (targetName === 'Walk') {
+      nextAction.time = Math.min(0.28, nextAction.getClip().duration * 0.12);
+    }
     nextAction.play();
 
     if (prevAction) {
@@ -239,6 +243,14 @@ export const CharacterActor: React.FC<CharacterActorProps> = ({
 
     if (mixerRef.current) {
       mixerRef.current.update(dt);
+      // Use seamless ping-free wrap check for Walk clip until a dedicated looping Walking.fbx is supplied
+      const curAct = currentActionRef.current;
+      if (curAct && curAct.getClip().name === 'Walk') {
+        const dur = curAct.getClip().duration;
+        if (dur > 1.2 && curAct.time > dur - 0.12) {
+          curAct.time = 0.25;
+        }
+      }
 
       // Live facial morph animation (blinking, warm smile, surprise)
       const morphs = morphMeshesRef.current;
