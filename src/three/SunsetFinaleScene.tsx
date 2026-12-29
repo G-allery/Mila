@@ -115,6 +115,8 @@ interface SunsetFinaleSceneProps {
 export const SunsetFinaleScene: React.FC<SunsetFinaleSceneProps> = ({ active, elapsedRef }) => {
   const starsMatRef = useRef<THREE.PointsMaterial>(null);
   const heroStarsMatRef = useRef<THREE.PointsMaterial>(null);
+  const constellationStarMatRef = useRef<THREE.PointsMaterial>(null);
+  const constellationLineMatRef = useRef<THREE.LineBasicMaterial>(null);
   const sunLightRef = useRef<THREE.DirectionalLight>(null);
   const hemiLightRef = useRef<THREE.HemisphereLight>(null);
   const rimLightRef = useRef<THREE.PointLight>(null);
@@ -168,6 +170,29 @@ export const SunsetFinaleScene: React.FC<SunsetFinaleSceneProps> = ({ active, el
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
     return g;
+  }, []);
+
+  // Named Stars Constellation: a subtle, delicate "M" overhead right above the ridge
+  const constellationObj = useMemo(() => {
+    const pts = [
+      new THREE.Vector3(-8.5, 22.8, 56),
+      new THREE.Vector3(-5.8, 29.2, 56),
+      new THREE.Vector3(0.0, 25.0, 56),
+      new THREE.Vector3(5.8, 29.2, 56),
+      new THREE.Vector3(8.5, 22.8, 56),
+    ];
+    const starGeo = new THREE.BufferGeometry().setFromPoints(pts);
+    const lineGeo = new THREE.BufferGeometry().setFromPoints(pts);
+    const lineMat = new THREE.LineBasicMaterial({
+      color: '#fae4a8',
+      transparent: true,
+      opacity: 0,
+      depthWrite: false,
+      fog: false,
+      blending: THREE.AdditiveBlending,
+    });
+    const line = new THREE.Line(lineGeo, lineMat);
+    return { starGeo, line, lineMat };
   }, []);
 
   // Clean serene silhouetted mountain ridges (ZERO distracting dots on the hills or ground!)
@@ -224,6 +249,13 @@ export const SunsetFinaleScene: React.FC<SunsetFinaleSceneProps> = ({ active, el
       const twinkle = 0.88 + Math.sin(sysT * 2.4) * 0.12;
       heroStarsMatRef.current.opacity = starFade * twinkle;
     }
+    // Delicate "M" constellation shimmers softly right before the shooting star crosses
+    const mFade = THREE.MathUtils.smoothstep(nightT, 0.55, 1.0);
+    const mPulse = 0.86 + Math.sin(sysT * 1.65) * 0.14;
+    if (constellationStarMatRef.current) {
+      constellationStarMatRef.current.opacity = mFade * mPulse;
+    }
+    constellationObj.lineMat.opacity = mFade * 0.28 * mPulse;
 
     // Single cinematic shooting star with smooth luminous tapered tail
     if (meteorGroupRef.current && meteorHeadRef.current && meteorHaloRef.current) {
@@ -296,6 +328,25 @@ export const SunsetFinaleScene: React.FC<SunsetFinaleSceneProps> = ({ active, el
           blending={THREE.AdditiveBlending}
         />
       </points>
+
+      {/* Delicate "M" Constellation shimmering softly overhead */}
+      <group>
+        <points geometry={constellationObj.starGeo}>
+          <pointsMaterial
+            ref={constellationStarMatRef}
+            map={starTexture}
+            color="#fff2c2"
+            size={2.85}
+            sizeAttenuation
+            transparent
+            opacity={0}
+            depthWrite={false}
+            fog={false}
+            blending={THREE.AdditiveBlending}
+          />
+        </points>
+        <primitive object={constellationObj.line} />
+      </group>
 
       {/* Single cinematic shooting star with luminous core, halo & GLSL fading streak */}
       <group ref={meteorGroupRef} visible={false} rotation={[0, 0, 0.18]}>

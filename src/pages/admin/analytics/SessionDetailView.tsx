@@ -1,8 +1,10 @@
-import React from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   ArrowLeft,
+  Check,
   CheckCircle2,
   Clock,
+  Copy,
   Download,
   Lock,
   Monitor,
@@ -10,6 +12,7 @@ import {
   RotateCcw,
   ShieldAlert,
   Smartphone,
+  Sparkles,
   Trash2,
   Unlock,
   XCircle,
@@ -43,6 +46,89 @@ export const SessionDetailView: React.FC<SessionDetailViewProps> = ({
   const { session, events, replays, frames, pinAttempts } = detail;
   const effStatus = getEffectiveSessionStatus(session);
   const f16 = getFrame16Badge(session);
+  const [copiedSummary, setCopiedSummary] = useState(false);
+
+  // Human-readable "Journey Summary" recap generated directly from real session data
+  const journeySummaryText = useMemo(() => {
+    const parts: string[] = [];
+    const devLabel = session.device_model || `${session.device_type}`;
+    const browserLabel = `${session.browser || 'Unknown browser'}${session.browser_version ? ` ${session.browser_version}` : ''}`;
+    parts.push(
+      `${session.is_returning_visitor ? 'Returning' : 'New'} visitor on ${devLabel} (${browserLabel}) stayed ${formatDuration(
+        session.duration_seconds
+      )} (${formatDuration(session.active_seconds)} active).`
+    );
+
+    if (session.unique_frames_opened > 0) {
+      const mostRevisited = [...frames]
+        .filter((f) => f.revisit_count > 0)
+        .sort((a, b) => b.revisit_count - a.revisit_count)[0];
+      const longestFrame = [...frames]
+        .filter((f) => f.total_seconds > 0)
+        .sort((a, b) => b.total_seconds - a.total_seconds)[0];
+      let fLine = `Opened ${session.unique_frames_opened} of ${totalFrameCount} frames (${session.total_frame_openings} total views)`;
+      if (mostRevisited) {
+        fLine += `, revisited Frame #${mostRevisited.frame_number} ${mostRevisited.revisit_count} time${
+          mostRevisited.revisit_count === 1 ? '' : 's'
+        }`;
+      }
+      if (longestFrame) {
+        fLine += `, and lingered longest on Frame #${longestFrame.frame_number} (${formatDuration(longestFrame.total_seconds)})`;
+      }
+      parts.push(`${fLine}.`);
+    } else {
+      parts.push('Did not open any gallery frames during this visit.');
+    }
+
+    if ((session.no_click_count || 0) > 0) {
+      parts.push(
+        `Playfully clicked "NO" ${session.no_click_count} time${session.no_click_count === 1 ? '' : 's'} before moving on.`
+      );
+    }
+
+    if (session.frame16_unlocked) {
+      parts.push(
+        session.frame16_first_try_success
+          ? `Unlocked Frame ${totalFrameCount} on the very first attempt!`
+          : `Unlocked Frame ${totalFrameCount} after ${session.frame16_attempt_count} attempts.`
+      );
+    } else if (session.frame16_attempted) {
+      parts.push(
+        `Tried to unlock Frame ${totalFrameCount} (${session.frame16_wrong_count} incorrect attempt${
+          session.frame16_wrong_count === 1 ? '' : 's'
+        }) without unlocking it.`
+      );
+    } else if (session.frame16_opened) {
+      parts.push(`Opened Frame ${totalFrameCount}'s lock screen without entering a PIN.`);
+    }
+
+    const tail: string[] = [];
+    if (session.music_played) tail.push('listened to the music');
+    if (session.experience_completed) tail.push('completed the entire experience');
+    else tail.push(`stopped at the "${session.abandoned_scene || session.reached_scene}" scene`);
+    if (session.replay_count > 0) {
+      tail.push(`replayed it ${session.replay_count} time${session.replay_count === 1 ? '' : 's'}`);
+    }
+    if (tail.length > 0) {
+      const joined =
+        tail.length === 1
+          ? tail[0]
+          : `${tail.slice(0, -1).join(', ')}, and ${tail[tail.length - 1]}`;
+      parts.push(`They ${joined}.`);
+    }
+
+    return parts.join(' ');
+  }, [session, frames, totalFrameCount]);
+
+  const handleCopySummary = async () => {
+    try {
+      await navigator.clipboard.writeText(journeySummaryText);
+      setCopiedSummary(true);
+      window.setTimeout(() => setCopiedSummary(false), 2000);
+    } catch {
+      // ignore clipboard errors
+    }
+  };
 
   const badgeTone = (tone: string) => {
     switch (tone) {
@@ -111,6 +197,27 @@ export const SessionDetailView: React.FC<SessionDetailViewProps> = ({
             <Trash2 className="h-3.5 w-3.5" /> Delete
           </button>
         </div>
+      </div>
+
+      {/* "Her Journey Summary" natural-language recap card */}
+      <div className="rounded-2xl border border-gold-400/40 bg-gradient-to-br from-burgundy-900/95 via-burgundy-900/80 to-burgundy-950 p-5 shadow-luxury">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <Sparkles className="h-4 w-4 text-gold-300" />
+            <h4 className="font-display text-xl font-semibold text-gold-200">Journey Summary</h4>
+          </div>
+          <button
+            type="button"
+            onClick={() => void handleCopySummary()}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-gold-400/30 bg-burgundy-950/70 px-3 py-1.5 text-[11px] font-medium text-gold-200 transition hover:bg-burgundy-800"
+          >
+            {copiedSummary ? <Check className="h-3.5 w-3.5 text-emerald-300" /> : <Copy className="h-3.5 w-3.5" />}
+            <span>{copiedSummary ? 'Copied' : 'Copy Summary'}</span>
+          </button>
+        </div>
+        <p className="mt-2.5 font-display text-lg leading-relaxed text-cream-100">
+          {journeySummaryText}
+        </p>
       </div>
 
       {/* Summary pills */}

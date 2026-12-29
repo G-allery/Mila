@@ -1,10 +1,12 @@
 import React, { useEffect, useState } from 'react';
-import { ChevronLeft, ChevronRight, RotateCcw, Sparkles, X } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Download, RotateCcw, Sparkles, X } from 'lucide-react';
 import type { ExperienceBundle, GalleryPhoto, SceneId } from '../types/cms';
 import type { GalleryFrameSlot } from '../three/GalleryEnvironment';
 import { FINALE_TIMELINE } from '../three/SunsetFinaleScene';
 import { CatCharacter2D, type CatMood } from '../three/CatCharacter2D';
 import { analyticsTracker } from '../lib/analyticsTracker';
+import { audioEngine } from '../lib/audioEngine';
+import { downloadKeepsakePostcard } from '../lib/keepsakePostcard';
 
 interface SceneHUDProps {
   scene: SceneId;
@@ -54,6 +56,8 @@ export const SceneHUD: React.FC<SceneHUDProps> = ({
   const [yesStep, setYesStep] = useState(0);
   const [letterAnimKey, setLetterAnimKey] = useState(0);
   const [letterRevealPct, setLetterRevealPct] = useState(0);
+  const [sealBroken, setSealBroken] = useState(false);
+  const [sealCracking, setSealCracking] = useState(false);
 
   useEffect(() => {
     if (scene === 'opening') {
@@ -75,9 +79,18 @@ export const SceneHUD: React.FC<SceneHUDProps> = ({
     }
   }, [scene]);
 
-  // Progressive letter reveal animation
+  // Reset wax seal whenever entering the letter scene or replaying the letter reveal
   useEffect(() => {
-    if (scene !== 'letter') return;
+    if (scene === 'letter') {
+      setSealBroken(false);
+      setSealCracking(false);
+      setLetterRevealPct(0);
+    }
+  }, [scene, letterAnimKey]);
+
+  // Progressive letter reveal animation (starts cleanly AFTER the wax seal is broken!)
+  useEffect(() => {
+    if (scene !== 'letter' || !sealBroken) return;
     setLetterRevealPct(0);
     const start = performance.now();
     const duration = 2600;
@@ -89,7 +102,18 @@ export const SceneHUD: React.FC<SceneHUDProps> = ({
     };
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
-  }, [scene, letterAnimKey]);
+  }, [scene, sealBroken, letterAnimKey]);
+
+  const handleBreakSeal = () => {
+    if (sealCracking || sealBroken) return;
+    setSealCracking(true);
+    audioEngine.unlock();
+    audioEngine.playWaxSealCrack();
+    window.setTimeout(() => {
+      setSealBroken(true);
+      setSealCracking(false);
+    }, 520);
+  };
 
   // Dynamic YES/NO scaling (NO gets smaller but stays accessible & visible!)
   const yesScale = Math.min(1.52, 1 + noCount * 0.13);
@@ -398,6 +422,50 @@ export const SceneHUD: React.FC<SceneHUDProps> = ({
     const signature = activeLetter?.signature || t['letter.signature'];
     const bodyHtml = activeLetter?.body_html || '<p>Happy New Year 2027.</p>';
 
+    if (!sealBroken) {
+      return (
+        <div className="pointer-events-auto fixed inset-0 z-20 flex items-center justify-center bg-burgundy-950/65 px-4 py-4 backdrop-blur-[3px] safe-area-pad">
+          <div className="parchment-paper relative flex w-full max-w-md flex-col items-center justify-center rounded-2xl border-2 border-gold-500/75 px-8 py-10 text-center text-burgundy-950 shadow-luxury sm:py-12">
+            {/* Subtle envelope diagonal crease lines */}
+            <div className="pointer-events-none absolute inset-2.5 rounded-xl border border-gold-500/45" />
+            <svg
+              viewBox="0 0 400 260"
+              className="pointer-events-none absolute inset-0 h-full w-full opacity-25"
+              preserveAspectRatio="none"
+            >
+              <path d="M 0 0 L 200 135 L 400 0" fill="none" stroke="#8b6914" strokeWidth="1.5" />
+              <path d="M 0 260 L 145 145 M 400 260 L 255 145" fill="none" stroke="#8b6914" strokeWidth="1.2" />
+            </svg>
+
+            <p className="relative z-10 text-[10px] font-semibold uppercase tracking-[0.28em] text-burgundy-700/80">
+              {intro}
+            </p>
+            <h2
+              dir="auto"
+              className="relative z-10 mt-2 font-display text-2xl font-semibold text-burgundy-900 sm:text-3xl"
+              style={{ unicodeBidi: 'plaintext', fontFamily: "'Cormorant Garamond', 'Amiri', Georgia, serif" }}
+            >
+              {title}
+            </h2>
+
+            <button
+              type="button"
+              onClick={handleBreakSeal}
+              aria-label="Tap the wax seal to open the letter"
+              className={`wax-seal relative z-10 mt-7 flex h-24 w-24 items-center justify-center rounded-full border-2 border-gold-300/80 font-script text-5xl text-gold-100 shadow-gold-lg transition duration-500 hover:scale-105 active:scale-95 ${
+                sealCracking ? 'scale-125 opacity-0 rotate-12' : 'animate-pulse'
+              }`}
+            >
+              M
+            </button>
+            <p className="relative z-10 mt-4 font-display text-sm italic text-burgundy-800/80">
+              {sealCracking ? 'Opening...' : 'Tap the seal to open'}
+            </p>
+          </div>
+        </div>
+      );
+    }
+
     return (
       <div className="pointer-events-auto fixed inset-0 z-20 flex items-center justify-center gap-4 bg-burgundy-950/55 px-4 py-4 backdrop-blur-[3px] safe-area-pad sm:gap-7 sm:px-8">
         {/* Small decorative card beside the screen reading "A letter for you" */}
@@ -546,15 +614,34 @@ export const SceneHUD: React.FC<SceneHUDProps> = ({
           {finalQuote}
         </p>
 
-        {replayVisible && bundle.settings.replay_enabled && (
-          <button
-            type="button"
-            onClick={onReplayExperience}
-            className="animate-spring-pop pointer-events-auto absolute inline-flex items-center gap-2 rounded-full border border-cream-200/25 bg-white/5 px-6 py-2.5 text-xs font-medium tracking-[0.22em] uppercase text-cream-200/85 transition hover:border-gold-300/60 hover:text-gold-200 active:scale-95"
-          >
-            <RotateCcw className="h-3.5 w-3.5" />
-            <span>{t['ui.replay_button']}</span>
-          </button>
+        {replayVisible && (
+          <div className="animate-spring-pop pointer-events-auto absolute flex flex-wrap items-center justify-center gap-3">
+            {bundle.settings.replay_enabled && (
+              <button
+                type="button"
+                onClick={onReplayExperience}
+                className="inline-flex items-center gap-2 rounded-full border border-cream-200/25 bg-white/5 px-6 py-2.5 text-xs font-medium tracking-[0.22em] uppercase text-cream-200/85 transition hover:border-gold-300/60 hover:text-gold-200 active:scale-95"
+              >
+                <RotateCcw className="h-3.5 w-3.5" />
+                <span>{t['ui.replay_button']}</span>
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() =>
+                downloadKeepsakePostcard({
+                  partnerA: bundle.settings.partner_a_name || 'Mark',
+                  partnerB: bundle.settings.partner_b_name || 'Milly',
+                  year: bundle.settings.new_year_number || '2027',
+                  quote: finalQuote,
+                })
+              }
+              className="inline-flex items-center gap-2 rounded-full border border-gold-400/45 bg-gold-400/12 px-5 py-2.5 text-xs font-medium tracking-[0.18em] uppercase text-gold-200 transition hover:bg-gold-400/22 active:scale-95"
+            >
+              <Download className="h-3.5 w-3.5" />
+              <span>Save keepsake</span>
+            </button>
+          </div>
         )}
       </div>
     </div>
