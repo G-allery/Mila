@@ -1,162 +1,303 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 
 interface TrainStationSceneProps {
   active: boolean;
-  journeyProgressRef: React.MutableRefObject<number>; // 0 -> 1 over entire ride
+  journeyProgressRef: React.MutableRefObject<number>; // 0 = stationary at platform, 0..1 = rolling away down the tracks!
   doorsOpen: boolean;
-  memoryPhotoUrls: string[];
+  passengersBoarded: boolean;
+  memoryPhotoUrls?: string[];
 }
 
-// Upgraded Realistic Vintage Railway Station & Moving Train of 2026
-// - Detailed steam locomotive (boiler, brass bands, smokestack, cowcatcher, warm headlamp beam)
-// - Spinning iron wheels & steel bogies + brass carriage handrails + glowing interior ceiling lights
-// - Continuous parallax sleepers, rails, lamp posts, silhouettes, night hills & 2026 memory frames
-// - Smooth carriage sway while moving + seamless night-to-sunrise horizon transition!
-export const TrainStationScene: React.FC<TrainStationSceneProps> = ({
+// Reusable wheel pair + connecting rod visuals (60 FPS meshBasic/Standard hybrid!)
+const WHEEL_POSITIONS = [
+  // Rear carriage #2
+  -17.2, -15.4, -10.4, -8.6,
+  // Main carriage #1 (Mark & Milly)
+  -5.6, -3.8, 1.2, 3.0,
+  // Coal tender
+  5.6, 7.6,
+  // Steam locomotive
+  10.2, 12.2, 14.0,
+];
+
+const CarriageUnit: React.FC<{
+  offsetX: number;
+  isMain?: boolean;
+  hasTailLantern?: boolean;
+  doorLeftRef?: React.RefObject<THREE.Mesh>;
+  doorRightRef?: React.RefObject<THREE.Mesh>;
+  passengersBoarded?: boolean;
+}> = ({
+  offsetX,
+  isMain = false,
+  hasTailLantern = false,
+  doorLeftRef,
+  doorRightRef,
+  passengersBoarded = false,
+}) => {
+  return (
+    <group position={[offsetX, 0, 0]}>
+      {/* Dark iron underframe / chassis */}
+      <mesh position={[0, 0.68, 0]}>
+        <boxGeometry args={[10.2, 0.72, 2.55]} />
+        <meshStandardMaterial color="#191318" roughness={0.48} metalness={0.72} />
+      </mesh>
+      {/* Coupling buffers between cars */}
+      <mesh position={[5.25, 0.72, 0]}>
+        <boxGeometry args={[0.45, 0.24, 0.5]} />
+        <meshBasicMaterial color="#1b1619" />
+      </mesh>
+      <mesh position={[-5.25, 0.72, 0]}>
+        <boxGeometry args={[0.45, 0.24, 0.5]} />
+        <meshBasicMaterial color="#1b1619" />
+      </mesh>
+
+      {/* Main glossy deep-burgundy carriage body */}
+      <mesh position={[0, 2.02, 0]}>
+        <boxGeometry args={[10.1, 2.0, 2.48]} />
+        <meshStandardMaterial color="#510e24" roughness={0.34} metalness={0.35} />
+      </mesh>
+
+      {/* Antique-gold horizontal beltline stripe (both sides!) */}
+      <mesh position={[0, 1.38, -1.26]}>
+        <boxGeometry args={[10.15, 0.11, 0.04]} />
+        <meshBasicMaterial color="#e5c258" />
+      </mesh>
+      <mesh position={[0, 1.38, 1.26]}>
+        <boxGeometry args={[10.15, 0.11, 0.04]} />
+        <meshBasicMaterial color="#e5c258" />
+      </mesh>
+      {/* Upper gold cornice trim */}
+      <mesh position={[0, 2.94, -1.26]}>
+        <boxGeometry args={[10.15, 0.08, 0.04]} />
+        <meshBasicMaterial color="#d4af37" />
+      </mesh>
+
+      {/* Iconic rounded clerestory vintage roof */}
+      <mesh position={[0, 3.12, 0]}>
+        <boxGeometry args={[10.45, 0.28, 2.74]} />
+        <meshBasicMaterial color="#1d1419" />
+      </mesh>
+      <mesh position={[0, 3.34, 0]}>
+        <boxGeometry args={[8.8, 0.22, 1.45]} />
+        <meshBasicMaterial color="#241920" />
+      </mesh>
+
+      {/* Warm glowing passenger windows facing the platform (-Z) */}
+      {(isMain ? [-3.8, -2.15, 2.15, 3.8] : [-3.5, -1.75, 0, 1.75, 3.5]).map((wx, i) => (
+        <group key={`win-${i}`} position={[wx, 2.16, -1.25]}>
+          {/* Cream/gold window frame (facing -Z toward platform & camera!) */}
+          <mesh rotation={[0, Math.PI, 0]}>
+            <planeGeometry args={[1.3, 1.05]} />
+            <meshBasicMaterial color="#d4af37" />
+          </mesh>
+          {/* Warm amber interior glow */}
+          <mesh position={[0, 0, -0.01]} rotation={[0, Math.PI, 0]}>
+            <planeGeometry args={[1.14, 0.89]} />
+            <meshBasicMaterial color="#ffd98a" toneMapped={false} />
+          </mesh>
+          {/* Cozy silhouettes of Mark & Milly sitting together in the center window once boarded! */}
+          {isMain && passengersBoarded && i === 1 && (
+            <group position={[0.02, -0.1, -0.02]} rotation={[0, Math.PI, 0]}>
+              {/* Mark silhouette */}
+              <mesh position={[-0.18, 0.16, 0]}>
+                <circleGeometry args={[0.13, 12]} />
+                <meshBasicMaterial color="#2b1218" />
+              </mesh>
+              <mesh position={[-0.18, -0.18, 0]}>
+                <planeGeometry args={[0.32, 0.44]} />
+                <meshBasicMaterial color="#2b1218" />
+              </mesh>
+              {/* Milly silhouette leaning lovingly toward Mark */}
+              <mesh position={[0.12, 0.11, 0]}>
+                <circleGeometry args={[0.115, 12]} />
+                <meshBasicMaterial color="#2b1218" />
+              </mesh>
+              <mesh position={[0.16, -0.2, 0]} rotation={[0, 0, 0.14]}>
+                <planeGeometry args={[0.28, 0.4]} />
+                <meshBasicMaterial color="#2b1218" />
+              </mesh>
+            </group>
+          )}
+        </group>
+      ))}
+
+      {/* Back-side windows (+Z) visible from rear wide shot */}
+      {[-3.4, -1.2, 1.2, 3.4].map((wx, i) => (
+        <mesh key={`bwin-${i}`} position={[wx, 2.16, 1.25]}>
+          <planeGeometry args={[1.12, 0.86]} />
+          <meshBasicMaterial color="#ffd98a" toneMapped={false} />
+        </mesh>
+      ))}
+
+      {/* Main Carriage double sliding boarding doors + brass handrails + steps */}
+      {isMain && (
+        <>
+          {/* Warm glowing open doorway interior cavity */}
+          <mesh position={[0, 1.88, -1.24]} rotation={[0, Math.PI, 0]}>
+            <planeGeometry args={[1.85, 2.25]} />
+            <meshBasicMaterial color="#ffdf9b" toneMapped={false} />
+          </mesh>
+          <mesh ref={doorLeftRef} position={[-0.46, 1.88, -1.27]}>
+            <boxGeometry args={[0.92, 2.25, 0.08]} />
+            <meshBasicMaterial color="#66142e" />
+          </mesh>
+          <mesh ref={doorRightRef} position={[0.46, 1.88, -1.27]}>
+            <boxGeometry args={[0.92, 2.25, 0.08]} />
+            <meshBasicMaterial color="#66142e" />
+          </mesh>
+          {/* Brass handrails */}
+          <mesh position={[-1.02, 1.65, -1.32]}>
+            <cylinderGeometry args={[0.028, 0.028, 1.38, 6]} />
+            <meshBasicMaterial color="#e5c258" />
+          </mesh>
+          <mesh position={[1.02, 1.65, -1.32]}>
+            <cylinderGeometry args={[0.028, 0.028, 1.38, 6]} />
+            <meshBasicMaterial color="#e5c258" />
+          </mesh>
+          {/* Boarding iron step */}
+          <mesh position={[0, 0.25, -1.42]}>
+            <boxGeometry args={[1.95, 0.1, 0.34]} />
+            <meshBasicMaterial color="#d4af37" />
+          </mesh>
+        </>
+      )}
+
+      {/* Iconic glowing ruby-red rear tail lantern (looks unforgettable as train leaves far away!) */}
+      {hasTailLantern && (
+        <group position={[-5.18, 1.9, 0]}>
+          <mesh>
+            <sphereGeometry args={[0.2, 10, 8]} />
+            <meshBasicMaterial color="#ff3b4e" toneMapped={false} />
+          </mesh>
+          <mesh>
+            <sphereGeometry args={[0.48, 10, 8]} />
+            <meshBasicMaterial
+              color="#ff3b4e"
+              transparent
+              opacity={0.32}
+              depthWrite={false}
+              blending={THREE.AdditiveBlending}
+            />
+          </mesh>
+        </group>
+      )}
+    </group>
+  );
+};
+
+// Cinematic Vintage Railway Station & Departing Steam Train of 2026!
+// - Full 4-unit passenger train: Steam Locomotive + Coal Tender + Main Carriage + Rear Carriage
+// - Mark & Milly board together, doors slide shut, cozy silhouettes appear in the glowing window
+// - Train physically rolls away down the gleaming steel tracks into the starry night horizon!
+export const TrainStationScene: React.FC<TrainStationSceneProps> = React.memo(({
   active,
   journeyProgressRef,
   doorsOpen,
-  memoryPhotoUrls,
+  passengersBoarded,
 }) => {
-  const worldScrollRef = useRef<THREE.Group>(null);
-  const sleepersRef = useRef<THREE.Group>(null);
+  const trainGroupRef = useRef<THREE.Group>(null);
   const wheelsRef = useRef<THREE.Group>(null);
-  const carriageRef = useRef<THREE.Group>(null);
   const doorLeftRef = useRef<THREE.Mesh>(null);
   const doorRightRef = useRef<THREE.Mesh>(null);
   const steamRef = useRef<THREE.Points>(null);
-  const skyMatRef = useRef<THREE.MeshBasicMaterial>(null);
-  const sunGlowRef = useRef<THREE.MeshBasicMaterial>(null);
-  const [memTextures, setMemTextures] = useState<THREE.Texture[]>([]);
 
-  // Load only the selected 2026 memory textures (max 5)
-  useEffect(() => {
-    if (!active || memoryPhotoUrls.length === 0) {
-      setMemTextures([]);
-      return;
-    }
-    const loader = new THREE.TextureLoader();
-    loader.setCrossOrigin('anonymous');
-    const loaded: THREE.Texture[] = [];
-    let cancelled = false;
-    memoryPhotoUrls.slice(0, 5).forEach((url) => {
-      loader.load(
-        url,
-        (tex) => {
-          if (cancelled) {
-            tex.dispose();
-            return;
-          }
-          tex.colorSpace = THREE.SRGBColorSpace;
-          loaded.push(tex);
-          setMemTextures([...loaded]);
-        },
-        undefined,
-        () => undefined
-      );
-    });
-    return () => {
-      cancelled = true;
-      loaded.forEach((t) => t.dispose());
-    };
-  }, [active, memoryPhotoUrls]);
+  const sleeperPositions = useMemo(() => {
+    const arr: number[] = [];
+    for (let x = -40; x <= 140; x += 1.9) arr.push(x);
+    return arr;
+  }, []);
 
-  const steamGeo = useMemo(() => {
-    const count = 44;
+  const starsGeo = useMemo(() => {
+    const count = 260;
     const pos = new Float32Array(count * 3);
     for (let i = 0; i < count; i++) {
-      pos[i * 3] = -8 + Math.random() * 20;
-      pos[i * 3 + 1] = 2.6 + Math.random() * 3.8;
-      pos[i * 3 + 2] = 3.2 + (Math.random() - 0.5) * 1.9;
+      pos[i * 3] = -60 + Math.random() * 240;
+      pos[i * 3 + 1] = 10 + Math.random() * 38;
+      pos[i * 3 + 2] = 28 + Math.random() * 45;
     }
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
     return g;
   }, []);
 
-  const nightCol = useMemo(() => new THREE.Color('#090d1f'), []);
-  const dawnCol = useMemo(() => new THREE.Color('#c06e58'), []);
-  const workCol = useMemo(() => new THREE.Color(), []);
+  const steamGeo = useMemo(() => {
+    const count = 52;
+    const pos = new Float32Array(count * 3);
+    for (let i = 0; i < count; i++) {
+      pos[i * 3] = 13.8 - Math.random() * 14;
+      pos[i * 3 + 1] = 3.8 + Math.random() * 3.4;
+      pos[i * 3 + 2] = (Math.random() - 0.5) * 1.4;
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    return g;
+  }, []);
 
-  const wheelXs = [-5.2, -3.6, 3.6, 5.2, 7.6, 9.2, 11.4];
-  const sleeperIndices = useMemo(() => Array.from({ length: 26 }, (_, i) => i), []);
-  const lampIndices = useMemo(() => Array.from({ length: 8 }, (_, i) => i), []);
+  useEffect(() => {
+    return () => {
+      starsGeo.dispose();
+      steamGeo.dispose();
+    };
+  }, [starsGeo, steamGeo]);
 
   useFrame(({ clock }, delta) => {
     if (!active) return;
     const dt = Math.min(delta, 0.05);
     const t = clock.elapsedTime;
-    const p = journeyProgressRef.current;
+    const p = THREE.MathUtils.clamp(journeyProgressRef.current, 0, 1);
 
-    // Ease speed curve: smooth acceleration -> steady cruise -> gentle deceleration
-    const easedP = p < 0.5 ? 2 * p * p : 1 - Math.pow(-2 * p + 2, 2) / 2;
-    const movingAmt = p > 0.01 && p < 0.99 ? Math.sin(p * Math.PI) : 0;
+    // Smoothly accelerate the entire train down the tracks (+X) into the night distance!
+    const eased = Math.pow(p, 1.85);
+    const dist = eased * 115;
 
-    // Slide carriage doors smoothly
+    if (trainGroupRef.current) {
+      trainGroupRef.current.position.x = dist;
+      const rumble = p > 0.01 ? 0.012 * Math.min(1, p * 4) : 0;
+      trainGroupRef.current.position.y = 0.08 + Math.sin(t * 14) * rumble;
+    }
+
+    // Slide boarding doors cleanly
     const openTarget = doorsOpen ? 1 : 0;
     if (doorLeftRef.current) {
       doorLeftRef.current.position.x = THREE.MathUtils.lerp(
         doorLeftRef.current.position.x,
-        -0.46 - openTarget * 0.72,
-        dt * 3
+        -0.46 - openTarget * 0.78,
+        dt * 3.4
       );
     }
     if (doorRightRef.current) {
       doorRightRef.current.position.x = THREE.MathUtils.lerp(
         doorRightRef.current.position.x,
-        0.46 + openTarget * 0.72,
-        dt * 3
+        0.46 + openTarget * 0.78,
+        dt * 3.4
       );
     }
 
-    // Parallax scrolling scenery + sleepers + lamp posts!
-    const distTravelled = easedP * 110;
-    if (worldScrollRef.current) {
-      worldScrollRef.current.position.x = -distTravelled;
-    }
-    if (sleepersRef.current) {
-      sleepersRef.current.position.x = -(distTravelled % 3.2);
-    }
-
-    // Physically spin all iron wheels proportional to distance travelled
+    // Rotate every iron wheel proportionally to train travel!
     if (wheelsRef.current) {
-      const angle = -distTravelled / 0.42;
-      wheelsRef.current.children.forEach((w) => {
-        w.rotation.z = angle;
-      });
+      const ang = -dist / 0.48;
+      for (let i = 0; i < wheelsRef.current.children.length; i++) {
+        wheelsRef.current.children[i].rotation.z = ang;
+      }
     }
 
-    // Subtle realistic rhythmic train carriage sway & rail click-clack vibration
-    if (carriageRef.current) {
-      carriageRef.current.position.y = 0.1 + Math.sin(t * 10.5) * 0.016 * movingAmt;
-      carriageRef.current.rotation.z = Math.sin(t * 3.1) * 0.008 * movingAmt;
-    }
-
-    // Transition night sky smoothly into warm sunrise gold
-    if (skyMatRef.current) {
-      const mix = THREE.MathUtils.smoothstep(p, 0.38, 0.94);
-      workCol.copy(nightCol).lerp(dawnCol, mix);
-      skyMatRef.current.color.copy(workCol);
-    }
-    if (sunGlowRef.current) {
-      sunGlowRef.current.opacity = THREE.MathUtils.smoothstep(p, 0.48, 0.96) * 0.85;
-    }
-
-    // Trailing locomotive steam drifting backward as the train moves
+    // Billowing steam drifting out of the smokestack
     if (steamRef.current) {
-      const posArr = steamRef.current.geometry.attributes.position as THREE.BufferAttribute;
-      const arr = posArr.array as Float32Array;
-      for (let i = 0; i < posArr.count; i++) {
-        arr[i * 3] -= (0.4 + movingAmt * 6.5) * dt;
-        arr[i * 3 + 1] += 0.55 * dt;
-        if (arr[i * 3] < -14 || arr[i * 3 + 1] > 7.2) {
-          arr[i * 3] = 10.8 + Math.random() * 1.6;
-          arr[i * 3 + 1] = 3.6 + Math.random() * 0.5;
+      const attr = steamRef.current.geometry.attributes.position as THREE.BufferAttribute;
+      const arr = attr.array as Float32Array;
+      for (let i = 0; i < attr.count; i++) {
+        arr[i * 3] -= (1.1 + p * 7.5) * dt;
+        arr[i * 3 + 1] += 0.9 * dt;
+        if (arr[i * 3] < -4 || arr[i * 3 + 1] > 7.8) {
+          arr[i * 3] = 13.7 + (Math.random() - 0.5) * 0.4;
+          arr[i * 3 + 1] = 3.85;
+          arr[i * 3 + 2] = (Math.random() - 0.5) * 0.5;
         }
       }
-      posArr.needsUpdate = true;
+      attr.needsUpdate = true;
     }
   });
 
@@ -164,171 +305,207 @@ export const TrainStationScene: React.FC<TrainStationSceneProps> = ({
 
   return (
     <group>
-      {/* Dynamic night-to-sunrise horizon backdrop */}
-      <mesh position={[0, 12, 32]}>
-        <planeGeometry args={[220, 56]} />
-        <meshBasicMaterial ref={skyMatRef} color="#090d1f" fog={false} />
+      {/* Twinkling starry night sky */}
+      <points geometry={starsGeo}>
+        <pointsMaterial
+          color="#fff4d8"
+          size={0.34}
+          transparent
+          opacity={0.9}
+          depthWrite={false}
+          fog={false}
+        />
+      </points>
+
+      {/* Distant gentle mountain silhouette + soft pre-dawn horizon glow (facing -Z toward camera) */}
+      <mesh position={[55, -2, 36]}>
+        <boxGeometry args={[280, 14, 1]} />
+        <meshBasicMaterial color="#121024" fog={false} />
       </mesh>
-      {/* Warm emerging sunrise glow disk on the far horizon */}
-      <mesh position={[12, 5.5, 31]}>
-        <circleGeometry args={[14, 32]} />
-        <meshBasicMaterial ref={sunGlowRef} color="#ffd08f" transparent opacity={0} fog={false} />
+      <mesh position={[92, 3.5, 42]} rotation={[0, Math.PI, 0]}>
+        <circleGeometry args={[18, 28]} />
+        <meshBasicMaterial color="#6e3b4a" transparent opacity={0.32} fog={false} />
       </mesh>
 
-      {/* Station Platform Floor */}
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0, -1.2]}>
-        <planeGeometry args={[64, 8.5]} />
-        <meshStandardMaterial color="#e8dac2" roughness={0.34} metalness={0.08} />
+      {/* Grand Vintage Station Platform */}
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[10, 0, -1.6]}>
+        <planeGeometry args={[140, 9.2]} />
+        <meshStandardMaterial color="#e5d7be" roughness={0.42} metalness={0.04} />
       </mesh>
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.012, 2.2]}>
-        <planeGeometry args={[64, 0.16]} />
-        <meshStandardMaterial color="#d4af37" roughness={0.28} metalness={0.86} />
-      </mesh>
-
-      {/* Gravel track bed + parallel steel rails */}
-      <mesh position={[0, -0.34, 4.1]}>
-        <boxGeometry args={[180, 0.2, 3.2]} />
-        <meshStandardMaterial color="#1d181a" roughness={0.94} />
-      </mesh>
-      <mesh position={[0, -0.18, 3.35]}>
-        <boxGeometry args={[180, 0.09, 0.09]} />
-        <meshStandardMaterial color="#a8b0bc" roughness={0.25} metalness={0.92} />
-      </mesh>
-      <mesh position={[0, -0.18, 4.85]}>
-        <boxGeometry args={[180, 0.09, 0.09]} />
-        <meshStandardMaterial color="#a8b0bc" roughness={0.25} metalness={0.92} />
+      {/* Gold tactile platform safety line */}
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[10, 0.015, 2.55]}>
+        <planeGeometry args={[140, 0.16]} />
+        <meshBasicMaterial color="#d4af37" />
       </mesh>
 
-      {/* Scrolling wooden railway sleepers */}
-      <group ref={sleepersRef}>
-        {sleeperIndices.map((i) => (
-          <mesh key={`sl-${i}`} position={[-36 + i * 1.6, -0.22, 4.1]}>
-            <boxGeometry args={[0.26, 0.08, 2.1]} />
-            <meshStandardMaterial color="#3c2618" roughness={0.88} />
+      {/* Long gravel railway bed & gleaming parallel steel rails stretching to the horizon */}
+      <mesh position={[50, -0.34, 4.2]}>
+        <boxGeometry args={[220, 0.24, 3.5]} />
+        <meshBasicMaterial color="#171315" />
+      </mesh>
+      <mesh position={[50, -0.16, 3.35]}>
+        <boxGeometry args={[220, 0.1, 0.1]} />
+        <meshBasicMaterial color="#b9c0cc" />
+      </mesh>
+      <mesh position={[50, -0.16, 5.05]}>
+        <boxGeometry args={[220, 0.1, 0.1]} />
+        <meshBasicMaterial color="#b9c0cc" />
+      </mesh>
+
+      {/* Wooden sleepers */}
+      {sleeperPositions.map((sx) => (
+        <mesh key={sx} position={[sx, -0.22, 4.2]}>
+          <boxGeometry args={[0.28, 0.08, 2.2]} />
+          <meshBasicMaterial color="#362215" />
+        </mesh>
+      ))}
+
+      {/* Grand Vintage Station Canopy Pillars, Arches & Warm Lamps */}
+      {[-14, -7, 0, 7, 14].map((px) => (
+        <group key={`st-${px}`} position={[px, 0, -4.4]}>
+          <mesh position={[0, 3.4, 0]}>
+            <cylinderGeometry args={[0.26, 0.34, 6.8, 10]} />
+            <meshBasicMaterial color="#3a0d1c" />
           </mesh>
-        ))}
+          <mesh position={[0, 6.1, 2.9]} rotation={[0, Math.PI / 2, 0]}>
+            <torusGeometry args={[3.2, 0.12, 6, 18, Math.PI]} />
+            <meshBasicMaterial color="#cfa83c" />
+          </mesh>
+          <mesh position={[0, 4.85, 2.4]}>
+            <sphereGeometry args={[0.2, 8, 6]} />
+            <meshBasicMaterial color="#ffe5a3" toneMapped={false} />
+          </mesh>
+          <mesh position={[0, 4.85, 2.4]}>
+            <sphereGeometry args={[0.62, 8, 6]} />
+            <meshBasicMaterial
+              color="#ffcf75"
+              transparent
+              opacity={0.14}
+              depthWrite={false}
+              blending={THREE.AdditiveBlending}
+            />
+          </mesh>
+        </group>
+      ))}
+      {/* Overhead station canopy roof */}
+      <mesh position={[0, 6.75, -1.6]}>
+        <boxGeometry args={[36, 0.25, 6.6]} />
+        <meshBasicMaterial color="#210812" />
+      </mesh>
+      {/* Classic hanging station clock */}
+      <group position={[0, 5.15, -3.5]}>
+        <mesh rotation={[Math.PI / 2, 0, 0]}>
+          <cylinderGeometry args={[0.62, 0.62, 0.16, 20]} />
+          <meshBasicMaterial color="#d4af37" />
+        </mesh>
+        <mesh position={[0, 0, 0.09]}>
+          <circleGeometry args={[0.52, 20]} />
+          <meshBasicMaterial color="#fbf2dc" side={THREE.DoubleSide} />
+        </mesh>
       </group>
-
-      {/* Grand Arched Vintage Station Pillars & Vault */}
-      {[-9, -3, 3, 9].map((x) => (
-        <group key={`arch-${x}`} position={[x, 0, -3.8]}>
-          <mesh position={[0, 3.6, 0]}>
-            <cylinderGeometry args={[0.32, 0.38, 7.2, 12]} />
-            <meshStandardMaterial color="#3c0c1b" roughness={0.62} />
+      {/* Vintage platform benches */}
+      {[-5.5, 5.5].map((bx) => (
+        <group key={`bn-${bx}`} position={[bx, 0, -2.5]}>
+          <mesh position={[0, 0.42, 0]}>
+            <boxGeometry args={[2.1, 0.12, 0.55]} />
+            <meshBasicMaterial color="#4b2716" />
           </mesh>
-          <mesh position={[0, 6.2, 2.8]} rotation={[0, Math.PI / 2, 0]}>
-            <torusGeometry args={[3.2, 0.14, 8, 20, Math.PI]} />
-            <meshStandardMaterial color="#c9a230" roughness={0.26} metalness={0.9} />
-          </mesh>
-          <mesh position={[0, 4.8, 2.2]}>
-            <sphereGeometry args={[0.2, 10, 8]} />
-            <meshStandardMaterial color="#fff0cf" emissive="#ffc975" emissiveIntensity={1.8} toneMapped={false} />
+          <mesh position={[0, 0.78, -0.24]}>
+            <boxGeometry args={[2.1, 0.46, 0.1]} />
+            <meshBasicMaterial color="#4b2716" />
           </mesh>
         </group>
       ))}
 
-      {/* Vintage station clock */}
-      <group position={[0, 5.2, -3.2]}>
-        <mesh rotation={[Math.PI / 2, 0, 0]}>
-          <cylinderGeometry args={[0.68, 0.68, 0.18, 24]} />
-          <meshStandardMaterial color="#d4af37" roughness={0.25} metalness={0.9} />
-        </mesh>
-        <mesh position={[0, 0, 0.1]}>
-          <circleGeometry args={[0.56, 24]} />
-          <meshBasicMaterial color="#fbf2dc" />
-        </mesh>
-      </group>
+      {/* ================= THE COMPLETE 4-UNIT VINTAGE STEAM TRAIN ================= */}
+      <group ref={trainGroupRef} position={[0, 0.08, 4.2]}>
+        {/* Rear Carriage #2 (with glowing red tail lantern!) */}
+        <CarriageUnit offsetX={-12.6} hasTailLantern />
 
-      {/* Luxury Vintage Passenger Carriage + Connected Steam Locomotive */}
-      <group ref={carriageRef} position={[0, 0.1, 4.1]}>
-        {/* Lower iron chassis + brass waist stripe */}
-        <mesh position={[0, 0.6, 0]}>
-          <boxGeometry args={[12.8, 0.92, 2.5]} />
-          <meshStandardMaterial color="#250610" roughness={0.38} metalness={0.65} />
-        </mesh>
-        <mesh position={[0, 1.12, -1.27]}>
-          <boxGeometry args={[12.8, 0.12, 0.06]} />
-          <meshStandardMaterial color="#e6c45c" roughness={0.2} metalness={0.92} />
-        </mesh>
-        {/* Main glossy burgundy carriage wall */}
-        <mesh position={[0, 2.08, 0.92]}>
-          <boxGeometry args={[12.8, 1.9, 0.2]} />
-          <meshStandardMaterial color="#4a0d20" roughness={0.32} metalness={0.42} />
-        </mesh>
-        {/* Warm glowing interior ceiling light strip */}
-        <mesh position={[0, 2.94, 0]}>
-          <boxGeometry args={[11.8, 0.06, 0.35]} />
-          <meshStandardMaterial color="#fff3d2" emissive="#ffd98a" emissiveIntensity={1.6} toneMapped={false} />
-        </mesh>
-        {/* Carriage curved roof */}
-        <mesh position={[0, 3.16, 0]}>
-          <boxGeometry args={[13.2, 0.32, 2.78]} />
-          <meshStandardMaterial color="#1f151a" roughness={0.42} metalness={0.72} />
-        </mesh>
-        {/* Brass handrails flanking sliding doors */}
-        {[-1.08, 1.08].map((hx) => (
-          <mesh key={`hr-${hx}`} position={[hx, 1.65, -1.32]}>
-            <cylinderGeometry args={[0.025, 0.025, 1.45, 8]} />
-            <meshStandardMaterial color="#e6c45c" roughness={0.2} metalness={0.92} />
-          </mesh>
-        ))}
-        {/* Warm side windows */}
-        {[-4.2, -2.4, 2.4, 4.2].map((wx) => (
-          <mesh key={`win-${wx}`} position={[wx, 2.15, -1.25]} rotation={[0, Math.PI, 0]}>
-            <planeGeometry args={[1.32, 1.02]} />
-            <meshBasicMaterial color="#ffe4aa" />
-          </mesh>
-        ))}
-        {/* Sliding boarding doors */}
-        <mesh ref={doorLeftRef} position={[-0.46, 1.85, -1.26]}>
-          <boxGeometry args={[0.92, 2.4, 0.12]} />
-          <meshStandardMaterial color="#591229" roughness={0.36} metalness={0.45} />
-        </mesh>
-        <mesh ref={doorRightRef} position={[0.46, 1.85, -1.26]}>
-          <boxGeometry args={[0.92, 2.4, 0.12]} />
-          <meshStandardMaterial color="#591229" roughness={0.36} metalness={0.45} />
-        </mesh>
-        {/* Interior velvet bench */}
-        <mesh position={[0, 0.68, 0.28]}>
-          <boxGeometry args={[3.4, 0.36, 0.85]} />
-          <meshStandardMaterial color="#65122d" roughness={0.82} />
-        </mesh>
+        {/* Main Carriage #1 (Mark & Milly board here!) */}
+        <CarriageUnit
+          offsetX={-2.0}
+          isMain
+          doorLeftRef={doorLeftRef}
+          doorRightRef={doorRightRef}
+          passengersBoarded={passengersBoarded}
+        />
 
-        {/* Detailed Vintage Steam Locomotive coupled to the right (+X) */}
-        <group position={[9.2, 0, 0]}>
-          {/* Locomotive underframe */}
-          <mesh position={[0, 0.55, 0]}>
-            <boxGeometry args={[5.8, 0.8, 2.4]} />
-            <meshStandardMaterial color="#181216" roughness={0.45} metalness={0.78} />
+        {/* Coal Tender */}
+        <group position={[6.5, 0, 0]}>
+          <mesh position={[0, 0.65, 0]}>
+            <boxGeometry args={[4.4, 0.68, 2.38]} />
+            <meshBasicMaterial color="#181216" />
           </mesh>
-          {/* Cylindrical dark boiler + brass bands */}
-          <mesh position={[0.8, 1.85, 0]} rotation={[0, 0, Math.PI / 2]}>
-            <cylinderGeometry args={[0.98, 0.98, 3.8, 20]} />
-            <meshStandardMaterial color="#1f171c" roughness={0.34} metalness={0.82} />
+          <mesh position={[0, 1.55, 0]}>
+            <boxGeometry args={[4.2, 1.25, 2.34]} />
+            <meshStandardMaterial color="#3c0b1b" roughness={0.42} metalness={0.4} />
           </mesh>
-          {[-0.2, 1.2, 2.3].map((bx) => (
-            <mesh key={`band-${bx}`} position={[bx, 1.85, 0]} rotation={[0, 0, Math.PI / 2]}>
-              <cylinderGeometry args={[1.01, 1.01, 0.12, 20]} />
-              <meshStandardMaterial color="#d4af37" roughness={0.22} metalness={0.92} />
+          <mesh position={[0, 1.38, -1.2]}>
+            <boxGeometry args={[4.22, 0.1, 0.04]} />
+            <meshBasicMaterial color="#d4af37" />
+          </mesh>
+          {/* Heaped coal */}
+          <mesh position={[0, 2.24, 0]}>
+            <boxGeometry args={[3.6, 0.34, 1.85]} />
+            <meshBasicMaterial color="#111013" />
+          </mesh>
+        </group>
+
+        {/* Detailed Vintage Steam Locomotive */}
+        <group position={[12.0, 0, 0]}>
+          {/* Iron underframe */}
+          <mesh position={[0, 0.62, 0]}>
+            <boxGeometry args={[6.4, 0.72, 2.45]} />
+            <meshBasicMaterial color="#151013" />
+          </mesh>
+          {/* Burgundy & Gold Engineer Cab */}
+          <mesh position={[-2.15, 2.15, 0]}>
+            <boxGeometry args={[2.0, 2.45, 2.48]} />
+            <meshStandardMaterial color="#4a0e22" roughness={0.36} metalness={0.38} />
+          </mesh>
+          <mesh position={[-2.15, 3.45, 0]}>
+            <boxGeometry args={[2.3, 0.18, 2.66]} />
+            <meshBasicMaterial color="#1b1418" />
+          </mesh>
+          <mesh position={[-2.15, 2.45, -1.26]} rotation={[0, Math.PI, 0]}>
+            <planeGeometry args={[1.05, 0.8]} />
+            <meshBasicMaterial color="#ffda8e" toneMapped={false} />
+          </mesh>
+          {/* Iconic cylindrical dark-iron boiler */}
+          <mesh position={[0.9, 1.88, 0]} rotation={[0, 0, Math.PI / 2]}>
+            <cylinderGeometry args={[1.02, 1.02, 4.3, 20]} />
+            <meshStandardMaterial color="#1e171c" roughness={0.34} metalness={0.78} />
+          </mesh>
+          {/* Gleaming gold boiler bands */}
+          {[-0.6, 0.5, 1.5, 2.6].map((bx) => (
+            <mesh key={bx} position={[bx, 1.88, 0]} rotation={[0, 0, Math.PI / 2]}>
+              <cylinderGeometry args={[1.045, 1.045, 0.12, 20]} />
+              <meshBasicMaterial color="#e5c258" />
             </mesh>
           ))}
-          {/* Smokestack */}
-          <mesh position={[2.0, 3.05, 0]}>
-            <cylinderGeometry args={[0.32, 0.22, 0.95, 14]} />
-            <meshStandardMaterial color="#1a1418" roughness={0.4} metalness={0.8} />
+          {/* Brass steam dome */}
+          <mesh position={[0.25, 2.95, 0]}>
+            <cylinderGeometry args={[0.38, 0.44, 0.62, 14]} />
+            <meshBasicMaterial color="#d4af37" />
           </mesh>
-          {/* Engineer Cab */}
-          <mesh position={[-1.95, 2.15, 0]}>
-            <boxGeometry args={[1.85, 2.4, 2.45]} />
-            <meshStandardMaterial color="#420c1d" roughness={0.38} metalness={0.45} />
+          {/* Flared smokestack */}
+          <mesh position={[2.2, 3.12, 0]}>
+            <cylinderGeometry args={[0.38, 0.24, 1.15, 14]} />
+            <meshBasicMaterial color="#1b1418" />
           </mesh>
-          {/* Warm Headlamp + Beam Cone */}
-          <mesh position={[2.76, 2.15, 0]}>
-            <sphereGeometry args={[0.24, 12, 10]} />
-            <meshStandardMaterial color="#fff8e1" emissive="#ffe194" emissiveIntensity={3.2} toneMapped={false} />
+          {/* Angled iron cowcatcher / pilot */}
+          <mesh position={[3.55, 0.52, 0]} rotation={[0, 0, 0.55]}>
+            <boxGeometry args={[1.25, 0.85, 2.15]} />
+            <meshBasicMaterial color="#21191d" />
           </mesh>
-          <mesh position={[7.4, 1.9, 0]} rotation={[0, 0, -Math.PI / 2]}>
-            <coneGeometry args={[2.1, 9.2, 18, 1, true]} />
+          {/* Blazing golden headlamp + volumetric beam cone */}
+          <mesh position={[3.16, 2.02, 0]}>
+            <sphereGeometry args={[0.28, 12, 10]} />
+            <meshBasicMaterial color="#fff8e1" toneMapped={false} />
+          </mesh>
+          <mesh position={[10.5, 1.85, 0]} rotation={[0, 0, -Math.PI / 2]}>
+            <coneGeometry args={[2.8, 14.5, 18, 1, true]} />
             <meshBasicMaterial
               color="#ffe9b8"
               transparent
@@ -342,72 +519,35 @@ export const TrainStationScene: React.FC<TrainStationSceneProps> = ({
 
         {/* Spinning iron wheels */}
         <group ref={wheelsRef}>
-          {wheelXs.map((wx, idx) => (
-            <group key={`wh-${idx}`} position={[wx, 0.18, -1.28]}>
+          {WHEEL_POSITIONS.map((wx, idx) => (
+            <group key={idx} position={[wx, 0.22, -1.3]}>
               <mesh rotation={[Math.PI / 2, 0, 0]}>
-                <cylinderGeometry args={[0.42, 0.42, 0.18, 16]} />
-                <meshStandardMaterial color="#2a2428" roughness={0.35} metalness={0.88} />
+                <cylinderGeometry args={[idx >= 10 ? 0.56 : 0.44, idx >= 10 ? 0.56 : 0.44, 0.18, 14]} />
+                <meshBasicMaterial color="#2a2428" />
               </mesh>
-              <mesh position={[0, 0.2, -0.1]}>
-                <boxGeometry args={[0.6, 0.08, 0.04]} />
-                <meshStandardMaterial color="#c9a230" roughness={0.28} metalness={0.86} />
+              <mesh position={[0, 0, -0.1]}>
+                <boxGeometry args={[idx >= 10 ? 0.84 : 0.62, 0.08, 0.04]} />
+                <meshBasicMaterial color="#d4af37" />
               </mesh>
             </group>
           ))}
         </group>
+
+        {/* Billowing locomotive steam puffs moving WITH the train */}
+        <points ref={steamRef} geometry={steamGeo}>
+          <pointsMaterial
+            color="#f5ede2"
+            size={0.95}
+            transparent
+            opacity={0.28}
+            depthWrite={false}
+          />
+        </points>
       </group>
 
-      {/* Scrolling exterior scenery: lamp posts, rolling hills & curated 2026 memory billboards */}
-      <group ref={worldScrollRef} position={[0, 0, 12]}>
-        {lampIndices.map((i) => (
-          <group key={`lp-${i}`} position={[-12 + i * 11, 0, -1.8]}>
-            <mesh position={[0, 2.2, 0]}>
-              <cylinderGeometry args={[0.08, 0.11, 4.4, 8]} />
-              <meshStandardMaterial color="#23181a" roughness={0.5} metalness={0.7} />
-            </mesh>
-            <mesh position={[0, 4.5, 0]}>
-              <sphereGeometry args={[0.24, 10, 8]} />
-              <meshStandardMaterial color="#fff3d1" emissive="#ffd180" emissiveIntensity={2.0} toneMapped={false} />
-            </mesh>
-          </group>
-        ))}
-
-        {/* Soft rolling hills silhouette in the background */}
-        {[12, 40, 68, 96].map((hx, i) => (
-          <mesh key={`hl-${i}`} position={[hx, -0.8, 10]}>
-            <sphereGeometry args={[18, 18, 10, 0, Math.PI * 2, 0, Math.PI * 0.5]} />
-            <meshStandardMaterial color="#181224" roughness={0.95} />
-          </mesh>
-        ))}
-
-        {/* Curated 2026 memory frames outside windows */}
-        {memTextures.map((tex, idx) => (
-          <group key={`tmem-${idx}`} position={[18 + idx * 17, 3.1, 0]}>
-            <mesh>
-              <boxGeometry args={[5.4, 3.6, 0.18]} />
-              <meshStandardMaterial color="#d4af37" roughness={0.28} metalness={0.85} />
-            </mesh>
-            <mesh position={[0, 0, -0.11]} rotation={[0, Math.PI, 0]}>
-              <planeGeometry args={[4.9, 3.15]} />
-              <meshBasicMaterial map={tex} />
-            </mesh>
-          </group>
-        ))}
-      </group>
-
-      {/* Atmospheric drifting steam plume */}
-      <points ref={steamRef} geometry={steamGeo}>
-        <pointsMaterial
-          color="#f7efe4"
-          size={0.68}
-          transparent
-          opacity={0.2}
-          depthWrite={false}
-        />
-      </points>
-
-      <pointLight position={[0, 4.8, 0.2]} color="#ffe2a8" intensity={3.4} distance={22} decay={1.4} />
-      <pointLight position={[0, 2.4, 4.1]} color="#ffda96" intensity={2.4} distance={15} decay={1.5} />
+      {/* Only 2 clean constant station lights (zero lag!) */}
+      <pointLight position={[0, 5.2, -0.2]} color="#ffe2a8" intensity={3.2} distance={28} decay={1.4} />
+      <pointLight position={[6, 3.2, 1.8]} color="#ffda96" intensity={2.4} distance={24} decay={1.4} />
     </group>
   );
-};
+});

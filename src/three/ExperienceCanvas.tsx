@@ -91,6 +91,7 @@ const SceneDirector: React.FC<DirectorProps> = ({
   const trainJourneyRef = useRef(0);
   const trainPhaseRef = useRef<string>('');
   const [trainDoorsOpen, setTrainDoorsOpen] = useState(false);
+  const [trainBoarded, setTrainBoarded] = useState(false);
 
   const camPosTarget = useRef(new THREE.Vector3(0, 2.35, -3.4));
   const camLookTarget = useRef(new THREE.Vector3(0, 1.5, 2.2));
@@ -279,6 +280,7 @@ const SceneDirector: React.FC<DirectorProps> = ({
     trainPhaseRef.current = '';
     trainJourneyRef.current = 0;
     setTrainDoorsOpen(false);
+    setTrainBoarded(false);
     onSetFocusedFrameIndex(null);
     callbacks.onFocusFrameChange?.(null, Math.max(MIN_PICTURE_FRAMES, photos.length));
 
@@ -286,12 +288,19 @@ const SceneDirector: React.FC<DirectorProps> = ({
       setBouquetVisible(false);
       setMarkAnim('walk');
       setMillyAnim('walk');
-      markPosTarget.current.set(-0.72, 0, -2.2);
-      millyPosTarget.current.set(0.72, 0, -2.2);
+      // Start walking toward the open doors of the main carriage (x = -2.0)!
+      markPosTarget.current.set(-2.55, 0, -0.6);
+      millyPosTarget.current.set(-1.45, 0, -0.6);
       markRotTarget.current = 0;
       millyRotTarget.current = 0;
-      if (markGroupRef.current) markGroupRef.current.position.set(-0.72, 0, -2.2);
-      if (millyGroupRef.current) millyGroupRef.current.position.set(0.72, 0, -2.2);
+      if (markGroupRef.current) {
+        markGroupRef.current.visible = true;
+        markGroupRef.current.position.set(-2.55, 0, -0.6);
+      }
+      if (millyGroupRef.current) {
+        millyGroupRef.current.visible = true;
+        millyGroupRef.current.position.set(-1.45, 0, -0.6);
+      }
     } else if (scene === 'opening') {
       setActivePhotoIndex(-1);
       setBouquetVisible(false);
@@ -396,51 +405,64 @@ const SceneDirector: React.FC<DirectorProps> = ({
 
     if (scene === 'train_station') {
       const s = sceneTimerRef.current;
-      // Snappy cinematic ride: 0->2.2s board, 2.2->4.2s (EXACTLY 2.0s moving ride!), 4.2->4.7s (0.5s fade to black!) -> open on sunset scene!
+      // Cinematic 4-beat Last Train departure:
+      // 0.0 -> 2.6s: Mark & Milly walk together along the platform straight into the open carriage door!
+      // 2.6 -> 3.6s: Doors close, their warm silhouettes appear in the glowing window as the train rolls forward!
+      // 3.6 -> 7.4s: Far wide cinematic camera watches the entire glowing train depart down the tracks into the night!
+      // 7.4 -> 8.0s: Smooth 0.6s fade into black -> opens directly onto the golden sunset/sunrise finale!
       const blackEl = trainBlackElRef?.current;
-      if (s < 1.2) {
+      if (s < 2.6) {
         if (trainPhaseRef.current !== 'approach') {
           trainPhaseRef.current = 'approach';
           setTrainDoorsOpen(true);
+          setTrainBoarded(false);
           if (blackEl) blackEl.style.opacity = '0';
           callbacks.onTrainPhase?.('doors_opened');
         }
-        const k = Math.min(1, s / 1.1);
-        markPosTarget.current.set(-0.68, 0, THREE.MathUtils.lerp(-2.2, 2.5, k));
-        millyPosTarget.current.set(0.68, 0, THREE.MathUtils.lerp(-2.2, 2.5, k));
+        const k = Math.min(1, s / 2.45);
+        markPosTarget.current.set(THREE.MathUtils.lerp(-2.55, -2.35, k), 0, THREE.MathUtils.lerp(-0.8, 2.75, k));
+        millyPosTarget.current.set(THREE.MathUtils.lerp(-1.45, -1.65, k), 0, THREE.MathUtils.lerp(-0.8, 2.75, k));
         markRotTarget.current = 0;
         millyRotTarget.current = 0;
-        camPosTarget.current.set(-2.8 + k * 1.6, 2.25, -4.6);
-        camLookTarget.current.set(0, 1.8, 3.6);
-      } else if (s < 2.2) {
+        if (markGroupRef.current) markGroupRef.current.visible = true;
+        if (millyGroupRef.current) millyGroupRef.current.visible = true;
+        // Dramatic low platform shot framing Mark & Milly AND the entire steam locomotive + carriages!
+        camPosTarget.current.set(THREE.MathUtils.lerp(-8.8, -6.2, k), 2.5, -5.6);
+        camLookTarget.current.set(2.2, 1.9, 4.0);
+      } else if (s < 3.6) {
         if (trainPhaseRef.current !== 'boarding') {
           trainPhaseRef.current = 'boarding';
-          setMarkAnim('sit');
-          setMillyAnim('sit');
+          setTrainBoarded(true);
           setTrainDoorsOpen(false);
+          if (markGroupRef.current) markGroupRef.current.visible = false;
+          if (millyGroupRef.current) millyGroupRef.current.visible = false;
           callbacks.onTrainPhase?.('boarded');
         }
-        markPosTarget.current.set(-0.48, 0.35, 4.1);
-        millyPosTarget.current.set(0.48, 0.35, 4.1);
-        camPosTarget.current.set(0, 2.1, 0.9);
-        camLookTarget.current.set(0, 1.85, 6.2);
-      } else if (s < 4.2) {
-        // EXACTLY 2 seconds moving ride!
+        const startRoll = THREE.MathUtils.clamp((s - 3.0) / 0.6, 0, 1) * 0.06;
+        trainJourneyRef.current = startRoll;
+        // Warm close glimpse showing their silhouettes together inside the glowing carriage window!
+        camPosTarget.current.set(-3.9, 2.25, -2.2);
+        camLookTarget.current.set(-2.0, 2.05, 4.0);
+      } else if (s < 7.4) {
         if (trainPhaseRef.current !== 'riding') {
           trainPhaseRef.current = 'riding';
           callbacks.onTrainPhase?.('departed');
         }
-        trainJourneyRef.current = THREE.MathUtils.clamp((s - 2.2) / 2.0, 0, 1);
-        camPosTarget.current.set(Math.sin(t * 0.6) * 0.2, 2.0, 1.2);
-        camLookTarget.current.set(1.4, 2.2, 12.0);
+        const p = THREE.MathUtils.clamp((s - 3.6) / 3.8, 0, 1);
+        trainJourneyRef.current = 0.06 + p * 0.94;
+        // Far wide unobstructed overlook OUTSIDE the canopy watching the ENTIRE glowing train pull away down the tracks!
+        camPosTarget.current.set(-22.5, 5.4, -4.5);
+        camLookTarget.current.set(THREE.MathUtils.lerp(4, 38, p), 2.1, 4.2);
         if (blackEl) blackEl.style.opacity = '0';
-      } else if (s < 4.7) {
-        // EXACTLY 0.5 seconds smooth fade into black (ZERO React setState — pure DOM opacity!)
+      } else if (s < 8.0) {
+        // Smooth 0.6s fade into pure black right as the train vanishes into the horizon!
         trainJourneyRef.current = 1;
-        if (blackEl) blackEl.style.opacity = String(THREE.MathUtils.clamp((s - 4.2) / 0.5, 0, 1));
+        if (blackEl) blackEl.style.opacity = String(THREE.MathUtils.clamp((s - 7.4) / 0.6, 0, 1));
       } else if (trainPhaseRef.current !== 'done') {
         trainPhaseRef.current = 'done';
         if (blackEl) blackEl.style.opacity = '1';
+        if (markGroupRef.current) markGroupRef.current.visible = true;
+        if (millyGroupRef.current) millyGroupRef.current.visible = true;
         callbacks.onTrainPhase?.('arrived');
         callbacks.onTrainComplete?.();
       }
@@ -753,7 +775,7 @@ const SceneDirector: React.FC<DirectorProps> = ({
           // 5. Sweeping cinematic crane pullback backward & upward revealing the vast starry landscape
           const p = THREE.MathUtils.clamp(
             (s - FINALE_TIMELINE.PULLBACK_START) /
-              (FINALE_TIMELINE.PULLBACK_END - FINALE_TIMELINE.PULLBACK_START),
+            (FINALE_TIMELINE.PULLBACK_END - FINALE_TIMELINE.PULLBACK_START),
             0,
             1
           );
@@ -801,9 +823,9 @@ const SceneDirector: React.FC<DirectorProps> = ({
       1 -
       Math.exp(
         -dt *
-          (focusedFrameIndex !== null
-            ? 5.2
-            : scene === 'gallery'
+        (focusedFrameIndex !== null
+          ? 5.2
+          : scene === 'gallery'
             ? 5.5
             : 2.6)
       );
@@ -852,12 +874,12 @@ const SceneDirector: React.FC<DirectorProps> = ({
             onSelectFrame={
               scene === 'gallery'
                 ? (slot) => {
-                    if (slot.isSecret && !secretUnlocked) {
-                      onRequestUnlockSecret();
-                    } else {
-                      onSetFocusedFrameIndex(slot.index);
-                    }
+                  if (slot.isSecret && !secretUnlocked) {
+                    onRequestUnlockSecret();
+                  } else {
+                    onSetFocusedFrameIndex(slot.index);
                   }
+                }
                 : undefined
             }
           />
@@ -890,6 +912,7 @@ const SceneDirector: React.FC<DirectorProps> = ({
         active={isTrain}
         journeyProgressRef={trainJourneyRef}
         doorsOpen={trainDoorsOpen}
+        passengersBoarded={trainBoarded}
         memoryPhotoUrls={trainMemoryPhotoUrls}
       />
 

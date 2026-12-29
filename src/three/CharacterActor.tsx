@@ -78,7 +78,8 @@ function mapStateToClipName(
   const has = (name: string) => clips.some((c) => c.name === name);
   switch (state) {
     case 'walk':
-      return has('Walk') ? 'Walk' : has('StartWalking') ? 'StartWalking' : null;
+      // STRICTLY use the seamless looping 'Walk' clip (never fall back to StartWalking!)
+      return has('Walk') ? 'Walk' : has('Idle') ? 'Idle' : null;
     case 'kneel':
     case 'offerBouquet':
       return has('KneelOfferBouquet') ? 'KneelOfferBouquet' : has('Idle') ? 'Idle' : null;
@@ -321,14 +322,17 @@ export const CharacterActor: React.FC<CharacterActorProps> = ({
     const prevAction = currentActionRef.current;
     if (prevAction === nextAction) return;
 
-    nextAction.reset();
+    // Keep Walk smooth without jarring restarts from t=0 on brief thumbstick taps
+    if (targetName !== 'Walk') {
+      nextAction.reset();
+    }
     nextAction.enabled = true;
     nextAction.setEffectiveWeight(1);
     nextAction.setEffectiveTimeScale(targetName === 'Walk' ? 1.05 : 1.0);
     nextAction.play();
 
     if (prevAction) {
-      prevAction.crossFadeTo(nextAction, targetName === 'SideHug' ? 0.65 : 0.42, true);
+      prevAction.crossFadeTo(nextAction, targetName === 'SideHug' ? 0.65 : 0.36, true);
     }
     currentActionRef.current = nextAction;
   }, [animState, role]);

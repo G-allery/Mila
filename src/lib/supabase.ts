@@ -29,7 +29,9 @@ export function getSupabase(): SupabaseClient | null {
 }
 
 export const MARK_MODEL_URL =
-  (import.meta.env.VITE_MARK_MODEL_URL as string | undefined)?.trim() || '/models/mark-animated.glb';
+  (import.meta.env.VITE_MARK_MODEL_URL as string | undefined)?.trim() ||
+  '/models/mark-animated.glb?v=walking2';
 
 export const MILLY_MODEL_URL =
-  (import.meta.env.VITE_MILLY_MODEL_URL as string | undefined)?.trim() || '/models/milly-animated.glb';
+  (import.meta.env.VITE_MILLY_MODEL_URL as string | undefined)?.trim() ||
+  '/models/milly-animated.glb?v=walking2';
