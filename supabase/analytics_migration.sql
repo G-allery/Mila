@@ -85,6 +85,7 @@ create table if not exists public.visitor_sessions (
   repeated_nav_count integer not null default 0,
   total_frame_openings integer not null default 0,
   unique_frames_opened integer not null default 0,
+  no_click_count integer not null default 0,
   frame16_opened boolean not null default false,
   frame16_first_opened_at timestamptz,
   frame16_attempted boolean not null default false,
@@ -100,6 +101,10 @@ create table if not exists public.visitor_sessions (
   journey_steps jsonb not null default '[]'::jsonb,
   created_at timestamptz not null default now()
 );
+
+-- Ensure new columns exist when re-running migration on an existing database
+alter table public.visitor_sessions
+  add column if not exists no_click_count integer not null default 0;
 
 create index if not exists idx_vs_entry_at on public.visitor_sessions(entry_at desc);
 create index if not exists idx_vs_visitor_id on public.visitor_sessions(visitor_id);
@@ -336,7 +341,7 @@ begin
     music_played, music_play_count, music_paused_count, music_volume_changed, music_playing_on_exit,
     fullscreen_used, fullscreen_enabled_count,
     forward_nav_count, backward_nav_count, frame_skip_count, repeated_nav_count,
-    total_frame_openings, unique_frames_opened,
+    total_frame_openings, unique_frames_opened, no_click_count,
     frame16_opened, frame16_first_opened_at, frame16_attempted, frame16_attempt_count,
     frame16_wrong_count, frame16_success_count, frame16_first_try_success,
     frame16_unlocked, frame16_unlocked_at, frame16_viewed_after_unlock,
@@ -386,6 +391,7 @@ begin
     greatest(0, coalesce((v_sess->>'repeated_nav_count')::integer, 0)),
     greatest(0, coalesce((v_sess->>'total_frame_openings')::integer, 0)),
     greatest(0, coalesce((v_sess->>'unique_frames_opened')::integer, 0)),
+    greatest(0, coalesce((v_sess->>'no_click_count')::integer, 0)),
     coalesce((v_sess->>'frame16_opened')::boolean, false),
     nullif(v_sess->>'frame16_first_opened_at', '')::timestamptz,
     coalesce((v_sess->>'frame16_attempted')::boolean, false),
@@ -434,6 +440,7 @@ begin
     repeated_nav_count = greatest(public.visitor_sessions.repeated_nav_count, excluded.repeated_nav_count),
     total_frame_openings = greatest(public.visitor_sessions.total_frame_openings, excluded.total_frame_openings),
     unique_frames_opened = greatest(public.visitor_sessions.unique_frames_opened, excluded.unique_frames_opened),
+    no_click_count = greatest(public.visitor_sessions.no_click_count, excluded.no_click_count),
     frame16_opened = public.visitor_sessions.frame16_opened or excluded.frame16_opened,
     frame16_first_opened_at = coalesce(public.visitor_sessions.frame16_first_opened_at, excluded.frame16_first_opened_at),
     frame16_attempted = public.visitor_sessions.frame16_attempted or excluded.frame16_attempted,

@@ -290,6 +290,7 @@ export const PublicExperience: React.FC<PublicExperienceProps> = ({ draftPreview
   const handlePressNo = useCallback(() => {
     audioEngine.unlock();
     audioEngine.playSfx('button_click');
+    analyticsTracker.trackNoClick();
     setNoCount((c) => c + 1);
   }, []);
 

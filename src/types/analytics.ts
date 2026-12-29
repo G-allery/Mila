@@ -25,6 +25,7 @@ export type VisitorEventType =
   | 'browser_refreshed'
   | 'nav_forward'
   | 'nav_backward'
+  | 'no_button_clicked'
   | 'experience_completed'
   | 'visitor_idle'
   | 'visitor_resumed'
@@ -99,6 +100,7 @@ export interface VisitorSession {
   repeated_nav_count: number;
   total_frame_openings: number;
   unique_frames_opened: number;
+  no_click_count: number;
   frame16_opened: boolean;
   frame16_first_opened_at: string | null;
   frame16_attempted: boolean;

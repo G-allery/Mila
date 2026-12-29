@@ -185,6 +185,7 @@ export async function ingestVisitorBatch(
           was_refreshed: prev.was_refreshed || s.was_refreshed,
           refresh_count: Math.max(prev.refresh_count, s.refresh_count),
           replay_count: Math.max(prev.replay_count, s.replay_count),
+          no_click_count: Math.max(prev.no_click_count || 0, s.no_click_count || 0),
           frame16_opened: prev.frame16_opened || s.frame16_opened,
           frame16_attempted: prev.frame16_attempted || s.frame16_attempted,
           frame16_unlocked: prev.frame16_unlocked || s.frame16_unlocked,
@@ -308,6 +309,7 @@ export async function loadAnalyticsDataset(): Promise<AnalyticsDataset> {
       profiles: (profilesRes.data || []) as VisitorProfile[],
       sessions: ((sessionsRes.data || []) as VisitorSession[]).map((s) => ({
         ...s,
+        no_click_count: s.no_click_count || 0,
         journey_steps: Array.isArray(s.journey_steps) ? s.journey_steps : [],
       })),
       events: (eventsRes.data || []) as VisitorEvent[],

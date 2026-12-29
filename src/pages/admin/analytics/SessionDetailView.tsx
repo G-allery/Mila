@@ -172,6 +172,7 @@ export const SessionDetailView: React.FC<SessionDetailViewProps> = ({
           <div className="flex justify-between"><span className="text-cream-300/65">Last heartbeat</span><span>{formatLocalTime(session.last_heartbeat_at)}</span></div>
           <div className="flex justify-between"><span className="text-cream-300/65">Longest idle</span><span>{formatDuration(session.longest_idle_seconds)}</span></div>
           <div className="flex justify-between"><span className="text-cream-300/65">Refreshes</span><span>{session.refresh_count}</span></div>
+          <div className="flex justify-between"><span className="text-cream-300/65">"NO" button clicks</span><span className={session.no_click_count > 0 ? 'font-semibold text-blush-200' : ''}>{session.no_click_count || 0}×</span></div>
           <div className="flex justify-between"><span className="text-cream-300/65">Fwd / Back nav</span><span>{session.forward_nav_count} / {session.backward_nav_count}</span></div>
           <div className="flex justify-between"><span className="text-cream-300/65">Fullscreen used</span><span>{session.fullscreen_used ? `Yes (${session.fullscreen_enabled_count}×)` : 'No'}</span></div>
         </div>
@@ -366,6 +367,9 @@ export const SessionDetailView: React.FC<SessionDetailViewProps> = ({
                   <p className="mt-0.5 text-[11px] text-cream-300/60">
                     {ev.scene_id ? `Scene: ${ev.scene_id}` : ''}
                     {ev.duration_seconds !== null ? ` · Duration: ${formatDuration(ev.duration_seconds)}` : ''}
+                    {ev.event_type === 'no_button_clicked' && typeof ev.metadata?.click_number === 'number'
+                      ? ` · Click #${ev.metadata.click_number}`
+                      : ''}
                     {ev.replay_number > 0 ? ` · Replay #${ev.replay_number}` : ''}
                   </p>
                 </div>

@@ -53,6 +53,7 @@ export const SessionComparisonView: React.FC<SessionComparisonViewProps> = ({
           .reduce((sum, f) => sum + f.revisit_count, 0),
     },
     { label: 'Replay Count', render: (s) => s.replay_count },
+    { label: '"NO" Button Clicks', render: (s) => `${s.no_click_count || 0}×` },
     { label: 'Refreshes', render: (s) => s.refresh_count },
     { label: 'Frame 16 Attempts', render: (s) => `${s.frame16_attempt_count} (${s.frame16_wrong_count} wrong)` },
     {

@@ -300,6 +300,7 @@ export const VisitorAnalytics: React.FC<VisitorAnalyticsProps> = ({ onNotify }) 
       0
     );
     const totalFrame16Unlocks = dateFilteredSessions.filter((s) => s.frame16_unlocked).length;
+    const totalNoClicks = dateFilteredSessions.reduce((sum, s) => sum + (s.no_click_count || 0), 0);
     return {
       totalVisits,
       uniqueVisitors,
@@ -309,6 +310,7 @@ export const VisitorAnalytics: React.FC<VisitorAnalyticsProps> = ({ onNotify }) 
       completionRate,
       totalFrameOpenings,
       totalFrame16Unlocks,
+      totalNoClicks,
     };
   }, [dateFilteredSessions]);
 
@@ -667,8 +669,8 @@ export const VisitorAnalytics: React.FC<VisitorAnalyticsProps> = ({ onNotify }) 
           {/* ================= SECTION G: GENERAL ANALYTICS ================= */}
           {subTab === 'overview' && (
             <div className="space-y-6">
-              {/* 8 KPI Cards */}
-              <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+              {/* 9 KPI Cards */}
+              <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
                 {[
                   { label: 'Total Visits', val: kpis.totalVisits, icon: Users },
                   { label: 'Unique Visitors', val: kpis.uniqueVisitors, icon: Compass },
@@ -678,6 +680,7 @@ export const VisitorAnalytics: React.FC<VisitorAnalyticsProps> = ({ onNotify }) 
                   { label: 'Completion Rate', val: `${kpis.completionRate}%`, icon: BarChart3 },
                   { label: 'Frame Openings', val: kpis.totalFrameOpenings, icon: Eye },
                   { label: 'Frame 16 Unlocks', val: kpis.totalFrame16Unlocks, icon: Unlock },
+                  { label: '"NO" Clicks', val: kpis.totalNoClicks, icon: XCircle },
                 ].map((c) => {
                   const Icon = c.icon;
                   return (
@@ -1007,6 +1010,7 @@ export const VisitorAnalytics: React.FC<VisitorAnalyticsProps> = ({ onNotify }) 
                         <th className="p-3">Device / Browser</th>
                         <th className="p-3">Frames</th>
                         <th className="p-3">Replays</th>
+                        <th className="p-3">NO Clicks</th>
                         <th className="p-3">Frame 16</th>
                         <th className="p-3">Status</th>
                         <th className="p-3 text-right">Actions</th>
@@ -1049,6 +1053,13 @@ export const VisitorAnalytics: React.FC<VisitorAnalyticsProps> = ({ onNotify }) 
                             </td>
                             <td className="p-3 tabular-nums">{s.unique_frames_opened}/{totalFrameCount}</td>
                             <td className="p-3 tabular-nums">{s.replay_count}</td>
+                            <td className="p-3 tabular-nums">
+                              {(s.no_click_count || 0) > 0 ? (
+                                <span className="font-semibold text-blush-200">{s.no_click_count}×</span>
+                              ) : (
+                                <span className="text-cream-300/45">0</span>
+                              )}
+                            </td>
                             <td className="p-3">
                               <span className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] ${badgeClass(f16.tone)}`}>
                                 {s.frame16_unlocked ? <Unlock className="h-2.5 w-2.5" /> : <Lock className="h-2.5 w-2.5" />}
@@ -1178,6 +1189,9 @@ export const VisitorAnalytics: React.FC<VisitorAnalyticsProps> = ({ onNotify }) 
                           Session: <span className="text-gold-200/85">{sessionCodeMap.get(ev.session_id) || '—'}</span>
                           {ev.scene_id ? ` · Scene: ${ev.scene_id}` : ''}
                           {ev.duration_seconds !== null ? ` · ${formatDuration(ev.duration_seconds)}` : ''}
+                          {ev.event_type === 'no_button_clicked' && typeof ev.metadata?.click_number === 'number'
+                            ? ` · Click #${ev.metadata.click_number}`
+                            : ''}
                           {ev.replay_number > 0 ? ` · Replay #${ev.replay_number}` : ''}
                         </p>
                       </div>

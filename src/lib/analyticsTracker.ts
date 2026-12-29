@@ -211,6 +211,7 @@ class VisitorAnalyticsTracker {
         repeated_nav_count: 0,
         total_frame_openings: 0,
         unique_frames_opened: 0,
+        no_click_count: 0,
         frame16_opened: false,
         frame16_first_opened_at: null,
         frame16_attempted: false,
@@ -700,6 +701,18 @@ class VisitorAnalyticsTracker {
 
     this.persistTabState();
     this.scheduleFlush(300);
+  }
+
+  public trackNoClick() {
+    if (!this.initialized) return;
+    this.touchActivity();
+    this.session.no_click_count = (this.session.no_click_count || 0) + 1;
+    this.pushEvent('no_button_clicked', {
+      scene_id: 'pink_carpet',
+      metadata: { click_number: this.session.no_click_count },
+    });
+    this.persistTabState();
+    this.scheduleFlush(400);
   }
 
   public trackMusicPlay(trackName?: string | null) {
