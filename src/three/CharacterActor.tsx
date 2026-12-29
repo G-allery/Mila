@@ -80,7 +80,7 @@ function mapStateToClipName(
       return has('Walk') ? 'Walk' : has('StartWalking') ? 'StartWalking' : null;
     case 'kneel':
     case 'offerBouquet':
-      return has('KneelDown') ? 'KneelDown' : has('KneelOfferBouquet') ? 'KneelOfferBouquet' : has('Idle') ? 'Idle' : null;
+      return has('KneelOfferBouquet') ? 'KneelOfferBouquet' : has('Idle') ? 'Idle' : null;
     case 'standUp':
       return has('StandUp') ? 'StandUp' : has('Idle') ? 'Idle' : null;
     case 'receiveBouquet':

@@ -379,7 +379,6 @@ const SceneDirector: React.FC<DirectorProps> = ({
     // CINEMATIC 4-BEAT BOUQUET GIVING SCENE WITH SUPPLIED /models/bouquet.glb
     if (scene === 'bouquet') {
       const s = sceneTimerRef.current;
-      // 0.0 -> 2.4s: approach | 2.4 -> 5.6s: KneelDown (2.77s) | 5.6 -> 8.8s: Milly receives | 8.8 -> 12.1s: StandUp (3.33s) | 12.1 -> 13.8s: Happy wide
       if (s < 2.4) {
         if (lastBouquetStepRef.current !== 'approach') {
           lastBouquetStepRef.current = 'approach';
@@ -389,55 +388,49 @@ const SceneDirector: React.FC<DirectorProps> = ({
         }
         markPosTarget.current.set(-0.34, 0, 1.92);
         markRotTarget.current = Math.PI * 0.46;
+        // Bouquet rides gracefully with Mark as he strides toward Milly
         const progress = Math.min(1, s / 2.2);
         const bx = THREE.MathUtils.lerp(-1.25, -0.05, progress);
         const bz = THREE.MathUtils.lerp(1.25, 1.92, progress);
         bouquetPos.current.set(bx, 1.08 + Math.sin(t * 5.2) * 0.03, bz);
         bouquetRot.current.set(0.18, -Math.PI * 0.15, Math.sin(t * 2.5) * 0.05);
+        // Low-angle cinematic side tracking shot
         camPosTarget.current.set(-0.6 + progress * 0.4, 1.38, -0.75);
         camLookTarget.current.set(0.15, 1.18, 1.95);
-      } else if (s < 5.6) {
+      } else if (s < 6.2) {
         if (lastBouquetStepRef.current !== 'kneel') {
           lastBouquetStepRef.current = 'kneel';
           callbacks.onBouquetStep?.('kneel');
-          setMarkAnim('kneel');
+          setMarkAnim('offerBouquet');
           setMillyAnim('surprised');
         }
-        const k = Math.min(1, (s - 2.4) / 3.2);
+        // Arcing 3/4 romantic hero shot with slow push-in while Mark kneels & lifts the bouquet
+        const k = Math.min(1, (s - 2.4) / 3.8);
         const orbitAngle = THREE.MathUtils.lerp(-0.35, 0.35, k);
         const dist = THREE.MathUtils.lerp(2.7, 2.25, k);
         camPosTarget.current.set(
           Math.sin(orbitAngle) * dist,
-          THREE.MathUtils.lerp(1.28, 1.32, k),
+          THREE.MathUtils.lerp(1.28, 1.36, k),
           1.95 - Math.cos(orbitAngle) * dist
         );
-        camLookTarget.current.set(0.18, 0.98, 2.0);
-        bouquetPos.current.set(0.16, 0.92 + Math.sin(Math.min(1, k * 2) * Math.PI * 0.5) * 0.12, 1.96);
+        camLookTarget.current.set(0.18, 1.02, 2.0);
+        // Lift the supplied bouquet gently upward toward Milly
+        bouquetPos.current.set(0.16, 0.96 + Math.sin(Math.min(1, k * 2) * Math.PI * 0.5) * 0.12, 1.96);
         bouquetRot.current.set(0.28, t * 0.35, 0.04);
-      } else if (s < 8.8) {
+      } else if (s < 9.6) {
         if (lastBouquetStepRef.current !== 'receive') {
           lastBouquetStepRef.current = 'receive';
           callbacks.onBouquetStep?.('receive');
-          // Mark stays gracefully kneeling (KneelDown clamped at last frame) while Milly receives!
+          setMarkAnim('idle');
           setMillyAnim('receiveBouquet');
         }
-        markPosTarget.current.set(-0.42, 0, 1.98);
+        // Smooth arc transferring the glowing bouquet into Milly's cradled hands
+        markPosTarget.current.set(-0.48, 0, 1.98);
         bouquetPos.current.set(0.46, 1.18 + Math.sin(t * 2.2) * 0.02, 1.98);
         bouquetRot.current.set(0.12, -Math.PI * 0.45 + Math.sin(t * 1.4) * 0.08, -0.05);
-        camPosTarget.current.set(-0.38, 1.48, 0.12);
-        camLookTarget.current.set(0.42, 1.22, 2.02);
-      } else if (s < 12.1) {
-        if (lastBouquetStepRef.current !== 'stand') {
-          lastBouquetStepRef.current = 'stand';
-          callbacks.onBouquetStep?.('stand');
-          // Real Mixamo Crouch To Stand animation!
-          setMarkAnim('standUp');
-        }
-        markPosTarget.current.set(-0.48, 0, 1.98);
-        bouquetPos.current.set(0.46, 1.16 + Math.sin(t * 2.0) * 0.02, 1.98);
-        bouquetRot.current.set(0.12, -Math.PI * 0.45 + Math.sin(t * 1.4) * 0.06, -0.04);
-        camPosTarget.current.set(-0.12, 1.65, -0.85);
-        camLookTarget.current.set(0.14, 1.24, 2.0);
+        // Sweeping reveal framing Milly's warm reaction
+        camPosTarget.current.set(-0.38, 1.56, 0.12);
+        camLookTarget.current.set(0.48, 1.28, 2.02);
       } else {
         if (lastBouquetStepRef.current !== 'done') {
           lastBouquetStepRef.current = 'done';
@@ -445,6 +438,7 @@ const SceneDirector: React.FC<DirectorProps> = ({
           setMarkAnim('happy');
           setMillyAnim('happy');
         }
+        // Classic wide romantic pull-back before strolling down the long gallery aisle
         camPosTarget.current.set(0.0, 1.85, -1.35);
         camLookTarget.current.set(0.1, 1.28, 2.0);
         bouquetPos.current.set(0.46, 1.16, 1.98);

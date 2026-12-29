@@ -239,10 +239,10 @@ export const PublicExperience: React.FC<PublicExperienceProps> = ({ draftPreview
     clearTimers();
     if (scene === 'bouquet') {
       timersRef.current.push(
-        window.setTimeout(() => audioEngine.playSfx('bouquet'), 2400)
+        window.setTimeout(() => audioEngine.playSfx('bouquet'), 2200)
       );
       timersRef.current.push(
-        window.setTimeout(() => setScene('gallery'), 13800)
+        window.setTimeout(() => setScene('gallery'), 11500)
       );
     } else if (scene === 'yes') {
       timersRef.current.push(
