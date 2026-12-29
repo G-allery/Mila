@@ -141,14 +141,14 @@ class ExperienceAudioEngine {
     const startTime = performance.now();
     const timer = window.setInterval(() => {
       const t = Math.min(1, (performance.now() - startTime) / durationMs);
-      // Smooth ease-in-out
-      const eased = t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
+      // Sumptuous smooth cosine S-curve so fade-outs dissolve seamlessly into silence
+      const eased = 0.5 - 0.5 * Math.cos(t * Math.PI);
       el.volume = clamp01(startVol + (clampedTarget - startVol) * eased);
       if (t >= 1) {
         this.clearFade(el);
         onDone?.();
       }
-    }, 30);
+    }, 25);
     this.fadeTimers.set(el, timer);
   }
 

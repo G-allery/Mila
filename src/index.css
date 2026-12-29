@@ -59,17 +59,35 @@
     0 24px 64px rgba(10, 2, 5, 0.72);
 }
 
-.letter-rich-text p {
+.letter-rich-text {
+  font-family: 'Cormorant Garamond', 'Amiri', Georgia, serif;
+}
+.letter-rich-text p,
+.letter-rich-text div,
+.letter-rich-text li {
   margin-bottom: 0.9rem;
-  line-height: 1.72;
+  line-height: 1.8;
+  unicode-bidi: plaintext;
+  text-align: start;
 }
 .letter-rich-text h2,
 .letter-rich-text h3 {
-  font-family: 'Cormorant Garamond', Georgia, serif;
+  font-family: 'Cormorant Garamond', 'Amiri', Georgia, serif;
   color: #521124;
   font-weight: 600;
   margin-bottom: 0.55rem;
   margin-top: 0.75rem;
+  unicode-bidi: plaintext;
+  text-align: start;
+}
+.letter-rich-text [dir='rtl'] {
+  direction: rtl;
+  text-align: right;
+  font-family: 'Amiri', 'Cormorant Garamond', serif;
+}
+.letter-rich-text [dir='ltr'] {
+  direction: ltr;
+  text-align: left;
 }
 .letter-rich-text h2 {
   font-size: 1.35rem;

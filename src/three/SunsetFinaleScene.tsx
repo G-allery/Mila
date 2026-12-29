@@ -13,8 +13,12 @@ export const FINALE_TIMELINE = {
   FADE_BLACK_START: 26.2,
   FADE_BLACK_END: 29.5,
   QUOTE_IN: 28.6,
-  QUOTE_OUT: 35.8,
+  // Text AND music begin their sumptuous 5.2s fade-out at the EXACT same moment (33.0 -> 38.2s)
+  QUOTE_OUT: 33.0,
+  FADE_OUT_MS: 5200,
   END: 38.2,
+  // Replay appears gently ONLY after both text & music have completely faded to stillness
+  REPLAY_IN: 39.2,
 };
 
 const SKY_VERT = /* glsl */ `

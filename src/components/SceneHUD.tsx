@@ -430,7 +430,11 @@ export const SceneHUD: React.FC<SceneHUDProps> = ({
               <p className="text-[10px] font-semibold uppercase tracking-[0.26em] text-burgundy-700/80 md:hidden">
                 {intro}
               </p>
-              <h2 className="font-display text-2xl font-semibold text-burgundy-800 sm:text-3xl">
+              <h2
+                dir="auto"
+                className="font-display text-2xl font-semibold text-burgundy-800 sm:text-3xl"
+                style={{ unicodeBidi: 'plaintext', fontFamily: "'Cormorant Garamond', 'Amiri', Georgia, serif" }}
+              >
                 {title}
               </h2>
             </div>
@@ -439,7 +443,7 @@ export const SceneHUD: React.FC<SceneHUDProps> = ({
             </div>
           </div>
 
-          {/* Scrollable progressive letter body */}
+          {/* Scrollable progressive letter body (supports mixed Arabic RTL + English LTR seamlessly!) */}
           <div
             className="luxury-scroll relative z-10 my-4 flex-1 overflow-y-auto pr-2 font-display text-base text-burgundy-900 sm:text-lg"
             style={{
@@ -452,12 +456,19 @@ export const SceneHUD: React.FC<SceneHUDProps> = ({
             }}
           >
             <div
+              dir="auto"
               className="letter-rich-text"
               // Rich text authored exclusively by authenticated admin Mark
               dangerouslySetInnerHTML={{ __html: bodyHtml }}
             />
 
-            <p className="mt-5 font-script text-3xl text-burgundy-800 sm:text-4xl">{signature}</p>
+            <p
+              dir="auto"
+              className="mt-5 font-script text-3xl text-burgundy-800 sm:text-4xl"
+              style={{ unicodeBidi: 'plaintext' }}
+            >
+              {signature}
+            </p>
           </div>
 
           {/* Action footer */}
@@ -498,10 +509,16 @@ export const SceneHUD: React.FC<SceneHUDProps> = ({
     (finaleTime - FINALE_TIMELINE.FADE_BLACK_START) /
       (FINALE_TIMELINE.FADE_BLACK_END - FINALE_TIMELINE.FADE_BLACK_START)
   );
-  const quoteIn = clamp01((finaleTime - FINALE_TIMELINE.QUOTE_IN) / 2.1);
-  const quoteOut = 1 - clamp01((finaleTime - FINALE_TIMELINE.QUOTE_OUT) / 2.2);
+  // Smooth sumptuous cosine curve matched EXACTLY to the audio fade-out (33.0s -> 38.2s)
+  const quoteInLin = clamp01((finaleTime - FINALE_TIMELINE.QUOTE_IN) / 2.2);
+  const quoteIn = 0.5 - 0.5 * Math.cos(quoteInLin * Math.PI);
+  const quoteOutLin = clamp01(
+    (finaleTime - FINALE_TIMELINE.QUOTE_OUT) / (FINALE_TIMELINE.FADE_OUT_MS / 1000)
+  );
+  const quoteOut = 0.5 + 0.5 * Math.cos(quoteOutLin * Math.PI);
   const quoteOpacity = quoteIn * quoteOut;
-  const replayVisible = finaleTime >= FINALE_TIMELINE.END - 0.8;
+  // Show Replay ONLY after both text & music have completely faded out into silence
+  const replayVisible = finaleTime >= FINALE_TIMELINE.REPLAY_IN;
   const finalQuote =
     t['final.quote'] || "Out of all the places in the universe, I'm glad our paths crossed.";
 
@@ -513,10 +530,10 @@ export const SceneHUD: React.FC<SceneHUDProps> = ({
         style={{ opacity: blackOpacity }}
       />
 
-      {/* Centered minimal romantic quote faded in smoothly, held calmly, then faded out */}
+      {/* Centered minimal romantic quote fading out synchronously with the music */}
       <div className="fixed inset-0 flex flex-col items-center justify-center px-8 text-center">
         <p
-          className="max-w-2xl font-display text-2xl font-normal italic leading-relaxed tracking-wide text-cream-50 transition-opacity duration-500 sm:text-4xl"
+          className="max-w-2xl font-display text-2xl font-normal italic leading-relaxed tracking-wide text-cream-50 sm:text-4xl"
           style={{ opacity: quoteOpacity }}
         >
           {finalQuote}
@@ -526,7 +543,7 @@ export const SceneHUD: React.FC<SceneHUDProps> = ({
           <button
             type="button"
             onClick={onReplayExperience}
-            className="animate-spring-pop pointer-events-auto mt-8 inline-flex items-center gap-2 rounded-full border border-cream-200/25 bg-white/5 px-5 py-2 text-xs font-medium tracking-[0.2em] uppercase text-cream-200/80 transition hover:border-gold-300/60 hover:text-gold-200 active:scale-95"
+            className="animate-spring-pop pointer-events-auto absolute inline-flex items-center gap-2 rounded-full border border-cream-200/25 bg-white/5 px-6 py-2.5 text-xs font-medium tracking-[0.22em] uppercase text-cream-200/85 transition hover:border-gold-300/60 hover:text-gold-200 active:scale-95"
           >
             <RotateCcw className="h-3.5 w-3.5" />
             <span>{t['ui.replay_button']}</span>

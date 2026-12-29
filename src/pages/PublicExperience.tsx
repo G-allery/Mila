@@ -322,8 +322,8 @@ export const PublicExperience: React.FC<PublicExperienceProps> = ({ draftPreview
           finaleAudioPeakFiredRef.current = true;
           audioEngine.swellToPeak(1.22, 3200);
         }
-        // Smoothly fade music out over the final black quote fade-out
-        if (t >= 31.5 && !finaleAudioFadeFiredRef.current) {
+        // Start the sumptuous 5.2s music fade-out at the EXACT same moment the final text starts fading (33.0 -> 38.2s)
+        if (t >= 33.0 && !finaleAudioFadeFiredRef.current) {
           finaleAudioFadeFiredRef.current = true;
           audioEngine.fadeOutAll(5200);
         }

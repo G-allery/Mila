@@ -249,6 +249,7 @@ export const LettersManager: React.FC<LettersManagerProps> = ({ onNotify }) => {
                   </label>
                   <input
                     type="text"
+                    dir="auto"
                     value={draft.title}
                     onChange={(e) => setDraft({ ...draft, title: e.target.value })}
                     className="w-full rounded-xl border border-gold-400/25 bg-burgundy-950/80 px-3 py-2 text-sm text-cream-100 focus:border-gold-300 focus:outline-none"
@@ -302,6 +303,53 @@ export const LettersManager: React.FC<LettersManagerProps> = ({ onNotify }) => {
                   >
                     <Pilcrow className="h-4 w-4" />
                   </button>
+                  <span className="mx-1 h-4 w-px bg-gold-400/25" />
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const sel = window.getSelection();
+                      const node = sel?.anchorNode;
+                      const el =
+                        (node?.nodeType === 1 ? node : node?.parentElement) as HTMLElement | null;
+                      const block = el?.closest('p,h2,h3,div') as HTMLElement | null;
+                      if (block && block !== editorRef.current) {
+                        block.setAttribute('dir', 'rtl');
+                        block.style.textAlign = 'right';
+                      } else {
+                        execFmt('justifyRight');
+                      }
+                      if (draft && editorRef.current) {
+                        setDraft({ ...draft, body_html: editorRef.current.innerHTML });
+                      }
+                    }}
+                    className="rounded-lg border border-gold-400/25 px-2 py-1 text-[10px] font-semibold text-gold-200 hover:bg-burgundy-800"
+                    title="Set current paragraph to Arabic RTL"
+                  >
+                    RTL
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const sel = window.getSelection();
+                      const node = sel?.anchorNode;
+                      const el =
+                        (node?.nodeType === 1 ? node : node?.parentElement) as HTMLElement | null;
+                      const block = el?.closest('p,h2,h3,div') as HTMLElement | null;
+                      if (block && block !== editorRef.current) {
+                        block.setAttribute('dir', 'ltr');
+                        block.style.textAlign = 'left';
+                      } else {
+                        execFmt('justifyLeft');
+                      }
+                      if (draft && editorRef.current) {
+                        setDraft({ ...draft, body_html: editorRef.current.innerHTML });
+                      }
+                    }}
+                    className="rounded-lg border border-gold-400/25 px-2 py-1 text-[10px] font-semibold text-gold-200 hover:bg-burgundy-800"
+                    title="Set current paragraph to English LTR"
+                  >
+                    LTR
+                  </button>
                 </div>
                 <button
                   type="button"
@@ -314,18 +362,26 @@ export const LettersManager: React.FC<LettersManagerProps> = ({ onNotify }) => {
 
               {previewMode ? (
                 <div className="parchment-paper max-h-[380px] overflow-y-auto rounded-xl border-2 border-gold-500/70 p-6 text-burgundy-900">
-                  <h3 className="font-display text-2xl font-semibold text-burgundy-800">
+                  <h3
+                    dir="auto"
+                    className="font-display text-2xl font-semibold text-burgundy-800"
+                    style={{ unicodeBidi: 'plaintext', fontFamily: "'Cormorant Garamond', 'Amiri', Georgia, serif" }}
+                  >
                     {draft.title}
                   </h3>
                   <div
+                    dir="auto"
                     className="letter-rich-text mt-4 font-display text-base"
                     dangerouslySetInnerHTML={{ __html: draft.body_html }}
                   />
-                  <p className="mt-5 font-script text-3xl text-burgundy-800">{draft.signature}</p>
+                  <p dir="auto" className="mt-5 font-script text-3xl text-burgundy-800" style={{ unicodeBidi: 'plaintext' }}>
+                    {draft.signature}
+                  </p>
                 </div>
               ) : (
                 <div
                   ref={editorRef}
+                  dir="auto"
                   contentEditable
                   suppressContentEditableWarning
                   onInput={() => {
@@ -343,6 +399,7 @@ export const LettersManager: React.FC<LettersManagerProps> = ({ onNotify }) => {
                 </label>
                 <input
                   type="text"
+                  dir="auto"
                   value={draft.signature}
                   onChange={(e) => setDraft({ ...draft, signature: e.target.value })}
                   className="w-full rounded-xl border border-gold-400/25 bg-burgundy-950/80 px-3 py-2 text-sm text-cream-100 focus:border-gold-300 focus:outline-none"
