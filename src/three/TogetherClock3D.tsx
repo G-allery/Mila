@@ -106,7 +106,7 @@ interface TogetherClock3DProps {
   rotationY?: number;
 }
 
-export const TogetherClock3D: React.FC<TogetherClock3DProps> = ({
+export const TogetherClock3D: React.FC<TogetherClock3DProps> = React.memo(({
   position,
   rotationY = Math.PI,
 }) => {
@@ -147,38 +147,16 @@ export const TogetherClock3D: React.FC<TogetherClock3DProps> = ({
   return (
     <group position={position} rotation={[0, rotationY, 0]}>
       {/* Ornate antique gold outer backing bezel */}
-      <mesh position={[0, 0, -0.04]} castShadow>
+      <mesh position={[0, 0, -0.04]}>
         <boxGeometry args={[plateW + bezel * 2, plateH + bezel * 2, 0.08]} />
-        <meshStandardMaterial
-          color="#d4af37"
-          roughness={0.26}
-          metalness={0.9}
-          emissive="#a67c18"
-          emissiveIntensity={0.22}
-        />
+        <meshBasicMaterial color="#d4af37" />
       </mesh>
 
-      {/* Live-ticking glowing clock face */}
+      {/* Live-ticking glowing clock face (zero-light meshBasicMaterial!) */}
       <mesh position={[0, 0, 0.008]}>
         <planeGeometry args={[plateW, plateH]} />
-        <meshStandardMaterial
-          map={texture}
-          emissiveMap={texture}
-          emissive="#ffe7b0"
-          emissiveIntensity={0.55}
-          roughness={0.42}
-          metalness={0.05}
-        />
+        <meshBasicMaterial map={texture} toneMapped={false} />
       </mesh>
-
-      {/* Delicate overhead warm glow washing the brass plaque */}
-      <pointLight
-        position={[0, 0.45, 0.85]}
-        color="#ffd88e"
-        intensity={1.6}
-        distance={6.5}
-        decay={2}
-      />
     </group>
   );
-};
+});

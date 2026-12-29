@@ -16,7 +16,7 @@ const CandleItem: React.FC<{ position: [number, number, number]; phase: number }
   phase,
 }) => {
   const flameRef = useRef<THREE.Mesh>(null);
-  const lightRef = useRef<THREE.PointLight>(null);
+  const haloRef = useRef<THREE.MeshBasicMaterial>(null);
 
   useFrame((state) => {
     const t = state.clock.elapsedTime + phase;
@@ -24,36 +24,37 @@ const CandleItem: React.FC<{ position: [number, number, number]; phase: number }
     if (flameRef.current) {
       flameRef.current.scale.set(0.92 + flicker * 0.08, flicker, 0.92 + flicker * 0.08);
     }
-    if (lightRef.current) {
-      lightRef.current.intensity = 0.52 * flicker;
+    if (haloRef.current) {
+      haloRef.current.opacity = 0.2 * flicker;
     }
   });
 
   return (
     <group position={position}>
       <mesh position={[0, 0.015, 0]}>
-        <cylinderGeometry args={[0.085, 0.072, 0.03, 12]} />
-        <meshStandardMaterial color="#d4af37" roughness={0.28} metalness={0.88} />
+        <cylinderGeometry args={[0.085, 0.072, 0.03, 10]} />
+        <meshBasicMaterial color="#d4af37" />
       </mesh>
       <mesh position={[0, 0.13, 0]}>
-        <cylinderGeometry args={[0.048, 0.052, 0.21, 12]} />
-        <meshStandardMaterial
-          color="#fbf3e2"
-          roughness={0.62}
-          emissive="#ffca72"
-          emissiveIntensity={0.14}
-        />
+        <cylinderGeometry args={[0.048, 0.052, 0.21, 10]} />
+        <meshBasicMaterial color="#f8ebd2" />
       </mesh>
       <mesh ref={flameRef} position={[0, 0.275, 0]}>
         <coneGeometry args={[0.022, 0.075, 8]} />
-        <meshStandardMaterial
-          color="#fff4c4"
-          emissive="#ffaa38"
-          emissiveIntensity={2.2}
-          toneMapped={false}
+        <meshBasicMaterial color="#ffd074" toneMapped={false} />
+      </mesh>
+      {/* Zero-light additive soft warm halo replaces expensive per-candle pointLight! */}
+      <mesh position={[0, 0.29, 0]}>
+        <sphereGeometry args={[0.24, 10, 8]} />
+        <meshBasicMaterial
+          ref={haloRef}
+          color="#ffb964"
+          transparent
+          opacity={0.2}
+          depthWrite={false}
+          blending={THREE.AdditiveBlending}
         />
       </mesh>
-      <pointLight ref={lightRef} position={[0, 0.34, 0]} color="#ffb964" intensity={0.52} distance={2.8} decay={2} />
     </group>
   );
 };
@@ -174,7 +175,7 @@ const HangingLightBulb: React.FC<{ position: [number, number, number] }> = ({ po
 };
 
 // Dedicated enclosed Message Room lit by the hanging vintage Edison light bulb
-export const PinkCarpetStage: React.FC<PinkCarpetStageProps> = ({
+export const PinkCarpetStage: React.FC<PinkCarpetStageProps> = React.memo(({
   roomStartZ,
   carpetStartZ,
   carpetLength,
@@ -283,37 +284,31 @@ export const PinkCarpetStage: React.FC<PinkCarpetStageProps> = ({
 
       {/* Grand elegant gilded screen backdrop at the far end of the Message Room */}
       <group position={[0, 2.32, stageScreenZ]}>
-        <mesh castShadow>
+        <mesh>
           <boxGeometry args={[5.9, 3.65, 0.16]} />
-          <meshStandardMaterial color="#cfa83c" roughness={0.28} metalness={0.88} />
+          <meshStandardMaterial color="#cfa83c" roughness={0.28} metalness={0.85} />
         </mesh>
         <mesh position={[0, 0, -0.09]} rotation={[0, Math.PI, 0]}>
           <planeGeometry args={[5.5, 3.25]} />
-          <meshStandardMaterial
-            color="#2b0814"
-            emissive="#5a152b"
-            emissiveIntensity={0.42}
-            roughness={0.5}
-          />
+          <meshBasicMaterial color="#421022" />
         </mesh>
         <mesh position={[0, 1.56, -0.1]}>
           <boxGeometry args={[5.2, 0.04, 0.02]} />
-          <meshStandardMaterial color="#f2dea0" roughness={0.25} metalness={0.9} />
+          <meshBasicMaterial color="#f2dea0" />
         </mesh>
         <mesh position={[0, -1.56, -0.1]}>
           <boxGeometry args={[5.2, 0.04, 0.02]} />
-          <meshStandardMaterial color="#f2dea0" roughness={0.25} metalness={0.9} />
+          <meshBasicMaterial color="#f2dea0" />
         </mesh>
         <mesh position={[-3.35, -1.45, -0.2]}>
-          <cylinderGeometry args={[0.24, 0.28, 1.8, 16]} />
+          <cylinderGeometry args={[0.24, 0.28, 1.8, 14]} />
           <meshStandardMaterial color="#f3e8d4" roughness={0.5} />
         </mesh>
         <mesh position={[3.35, -1.45, -0.2]}>
-          <cylinderGeometry args={[0.24, 0.28, 1.8, 16]} />
+          <cylinderGeometry args={[0.24, 0.28, 1.8, 14]} />
           <meshStandardMaterial color="#f3e8d4" roughness={0.5} />
         </mesh>
-        <pointLight position={[0, 0.3, -1.5]} color="#ffc8a2" intensity={2.2} distance={9} decay={2} />
       </group>
     </group>
   );
-};
+});

@@ -53,12 +53,10 @@ import { SessionComparisonView } from './SessionComparisonView';
 import { SessionDetailView } from './SessionDetailView';
 import {
   AdminAuditLogPanel,
-  CinemaAnalyticsPanel,
-  ConversationAnalyticsPanel,
   LetterAnalyticsPanel,
   TrainAnalyticsPanel,
 } from './ExpansionAnalyticsPanels';
-import { BookOpen, Film, MessageSquare, ShieldCheck, TrainFront } from 'lucide-react';
+import { BookOpen, ShieldCheck, TrainFront } from 'lucide-react';
 
 type AnalyticsSubTab =
   | 'overview'
@@ -66,8 +64,6 @@ type AnalyticsSubTab =
   | 'timeline'
   | 'frames'
   | 'letter'
-  | 'cinema'
-  | 'conversations'
   | 'train'
   | 'security'
   | 'replays'
@@ -86,8 +82,6 @@ const SUB_TABS: { id: AnalyticsSubTab; label: string; icon: React.FC<{ className
   { id: 'timeline', label: 'Activity Timeline', icon: Activity },
   { id: 'frames', label: 'Frame Analytics', icon: Eye },
   { id: 'letter', label: 'Letter Reading', icon: BookOpen },
-  { id: 'cinema', label: 'Cinema', icon: Film },
-  { id: 'conversations', label: 'Conversations', icon: MessageSquare },
   { id: 'train', label: 'Last Train', icon: TrainFront },
   { id: 'security', label: 'Frame 16 Security', icon: Shield },
   { id: 'replays', label: 'Replay Analytics', icon: RotateCcw },
@@ -332,8 +326,8 @@ export const VisitorAnalytics: React.FC<VisitorAnalyticsProps> = ({ onNotify }) 
     const avgDuration =
       totalVisits > 0
         ? Math.round(
-            dateFilteredSessions.reduce((sum, s) => sum + s.duration_seconds, 0) / totalVisits
-          )
+          dateFilteredSessions.reduce((sum, s) => sum + s.duration_seconds, 0) / totalVisits
+        )
         : 0;
     const totalCompleted = dateFilteredSessions.filter((s) => s.experience_completed).length;
     const completionRate = totalVisits > 0 ? Math.round((totalCompleted / totalVisits) * 100) : 0;
@@ -630,11 +624,10 @@ export const VisitorAnalytics: React.FC<VisitorAnalyticsProps> = ({ onNotify }) 
               key={id}
               type="button"
               onClick={() => setDatePreset(id)}
-              className={`rounded-xl border px-3 py-1.5 text-xs font-medium transition ${
-                datePreset === id
+              className={`rounded-xl border px-3 py-1.5 text-xs font-medium transition ${datePreset === id
                   ? 'border-gold-300 bg-gold-400 text-burgundy-950'
                   : 'border-gold-400/25 bg-burgundy-900 text-cream-200 hover:border-gold-300/60'
-              }`}
+                }`}
             >
               {label}
             </button>
@@ -683,11 +676,10 @@ export const VisitorAnalytics: React.FC<VisitorAnalyticsProps> = ({ onNotify }) 
               key={tab.id}
               type="button"
               onClick={() => setSubTab(tab.id)}
-              className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-medium transition ${
-                active
+              className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-medium transition ${active
                   ? 'border-gold-300/70 bg-gold-400/20 text-gold-100'
                   : 'border-gold-400/15 bg-burgundy-900/60 text-cream-200/75 hover:border-gold-400/40 hover:text-cream-50'
-              }`}
+                }`}
             >
               <Icon className="h-3.5 w-3.5" />
               <span>{tab.label}</span>
@@ -1120,15 +1112,14 @@ export const VisitorAnalytics: React.FC<VisitorAnalyticsProps> = ({ onNotify }) 
                             </td>
                             <td className="p-3">
                               <span
-                                className={`rounded-full px-2 py-0.5 text-[10px] font-medium ${
-                                  effStatus === 'Completed'
+                                className={`rounded-full px-2 py-0.5 text-[10px] font-medium ${effStatus === 'Completed'
                                     ? 'bg-emerald-500/15 text-emerald-200'
                                     : effStatus === 'Active'
-                                    ? 'bg-sky-500/15 text-sky-200'
-                                    : effStatus === 'Interrupted'
-                                    ? 'bg-amber-500/15 text-amber-200'
-                                    : 'bg-rose-500/15 text-rose-200'
-                                }`}
+                                      ? 'bg-sky-500/15 text-sky-200'
+                                      : effStatus === 'Interrupted'
+                                        ? 'bg-amber-500/15 text-amber-200'
+                                        : 'bg-rose-500/15 text-rose-200'
+                                  }`}
                               >
                                 {effStatus}
                               </span>
@@ -1353,10 +1344,6 @@ export const VisitorAnalytics: React.FC<VisitorAnalyticsProps> = ({ onNotify }) 
               onOpenSession={(id) => setDetailSessionId(id)}
             />
           )}
-          {subTab === 'cinema' && <CinemaAnalyticsPanel sessions={dateFilteredSessions} />}
-          {subTab === 'conversations' && (
-            <ConversationAnalyticsPanel sessions={dateFilteredSessions} />
-          )}
           {subTab === 'train' && <TrainAnalyticsPanel sessions={dateFilteredSessions} />}
           {subTab === 'audit' && <AdminAuditLogPanel />}
 
@@ -1481,8 +1468,8 @@ export const VisitorAnalytics: React.FC<VisitorAnalyticsProps> = ({ onNotify }) 
                                 {r.replay_type === 'section'
                                   ? `${r.section_name}`
                                   : r.replay_number === 0
-                                  ? 'First play'
-                                  : `Replay #${r.replay_number}`}
+                                    ? 'First play'
+                                    : `Replay #${r.replay_number}`}
                                 : <strong className="text-gold-200">{formatDuration(r.duration_seconds)}</strong>
                               </span>
                             ))}
@@ -1548,8 +1535,8 @@ export const VisitorAnalytics: React.FC<VisitorAnalyticsProps> = ({ onNotify }) 
           confirmState?.kind === 'all'
             ? 'Permanently delete ALL visitor logs?'
             : confirmState?.kind === 'bulk'
-            ? `Delete ${confirmState.ids.length} session(s)?`
-            : `Delete session ${confirmState?.code || ''}?`
+              ? `Delete ${confirmState.ids.length} session(s)?`
+              : `Delete session ${confirmState?.code || ''}?`
         }
         message={
           confirmState?.kind === 'all'

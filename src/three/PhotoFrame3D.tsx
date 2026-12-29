@@ -120,7 +120,7 @@ function createSecretLockedTexture(slotNumber?: number): THREE.CanvasTexture {
   return tex;
 }
 
-export const PhotoFrame3D: React.FC<PhotoFrame3DProps> = ({
+export const PhotoFrame3D: React.FC<PhotoFrame3DProps> = React.memo(({
   imageUrl,
   mediaType = 'image',
   position,
@@ -133,8 +133,8 @@ export const PhotoFrame3D: React.FC<PhotoFrame3DProps> = ({
   isLocked = false,
   onSelect,
 }) => {
-  const glowMatRef = useRef<THREE.MeshStandardMaterial>(null);
-  const spotRef = useRef<THREE.PointLight>(null);
+  const glowMatRef = useRef<THREE.MeshBasicMaterial>(null);
+  const videoElRef = useRef<HTMLVideoElement | null>(null);
   const [texture, setTexture] = useState<THREE.Texture | null>(null);
   const [hovered, setHovered] = useState(false);
   const [aspect, setAspect] = useState(0.82);
@@ -154,6 +154,7 @@ export const PhotoFrame3D: React.FC<PhotoFrame3DProps> = ({
     }
 
     // Live muted looping VideoTexture when a gallery slot contains a video!
+    // Only decodes/plays while near, focused, or hovered so distant videos never stall the GPU.
     if (mediaType === 'video') {
       const video = document.createElement('video');
       video.src = imageUrl;
@@ -167,13 +168,14 @@ export const PhotoFrame3D: React.FC<PhotoFrame3DProps> = ({
           setAspect(THREE.MathUtils.clamp(video.videoWidth / video.videoHeight, 0.72, 1.52));
         }
       };
+      videoElRef.current = video;
       const vTex = new THREE.VideoTexture(video);
       vTex.colorSpace = THREE.SRGBColorSpace;
+      vTex.generateMipmaps = false;
+      vTex.minFilter = THREE.LinearFilter;
       setTexture(vTex);
-      void video.play().catch(() => {
-        // Mobile autoplay may pause until tapped; focus modal always plays cleanly!
-      });
       return () => {
+        videoElRef.current = null;
         video.pause();
         video.src = '';
         vTex.dispose();
@@ -191,7 +193,7 @@ export const PhotoFrame3D: React.FC<PhotoFrame3DProps> = ({
           return;
         }
         loaded.colorSpace = THREE.SRGBColorSpace;
-        loaded.anisotropy = 4;
+        loaded.anisotropy = 2;
         const img = loaded.image as HTMLImageElement | undefined;
         if (img && img.width > 0 && img.height > 0) {
           setAspect(THREE.MathUtils.clamp(img.width / img.height, 0.68, 1.52));
@@ -208,6 +210,19 @@ export const PhotoFrame3D: React.FC<PhotoFrame3DProps> = ({
     };
   }, [imageUrl, mediaType, isLocked]);
 
+  // Play video texture ONLY when the visitor is close, focusing, or hovering this frame!
+  useEffect(() => {
+    const v = videoElRef.current;
+    if (!v) return;
+    if (active || focused || hovered) {
+      void v.play().catch(() => {
+        // Mobile autoplay may pause until tapped; focus modal always plays cleanly!
+      });
+    } else if (!v.paused) {
+      v.pause();
+    }
+  }, [active, focused, hovered, texture]);
+
   useEffect(() => {
     if (hovered) document.body.style.cursor = 'pointer';
     return () => {
@@ -222,27 +237,22 @@ export const PhotoFrame3D: React.FC<PhotoFrame3DProps> = ({
   }, [placeholder]);
 
   useFrame((state, delta) => {
+    const glow = glowMatRef.current;
+    if (!glow) return;
+    if (!isSecret && !focused && !active && !hovered && Math.abs(glow.opacity - 0.16) < 0.01) {
+      return; // Zero work for inactive distant frames!
+    }
     const dt = Math.min(delta, 0.05);
-    const pulse = isSecret ? 0.5 + Math.sin(state.clock.elapsedTime * 3.0) * 0.25 : 0;
+    const pulse = isSecret ? 0.1 + Math.sin(state.clock.elapsedTime * 2.8) * 0.08 : 0;
     const lit = focused || active || hovered;
-    if (glowMatRef.current) {
-      const target = isSecret
-        ? (focused ? 1.8 : 1.05 + pulse)
-        : focused
-        ? 1.15
-        : lit
-        ? 0.8
-        : 0.12;
-      glowMatRef.current.emissiveIntensity = THREE.MathUtils.lerp(
-        glowMatRef.current.emissiveIntensity,
-        target,
-        dt * 6
-      );
-    }
-    if (spotRef.current) {
-      const target = isSecret ? 4.4 + pulse * 1.4 : focused ? 3.8 : lit ? 2.4 : 0.9;
-      spotRef.current.intensity = THREE.MathUtils.lerp(spotRef.current.intensity, target, dt * 6);
-    }
+    const target = isSecret
+      ? (focused ? 0.85 : 0.55 + pulse)
+      : focused
+      ? 0.72
+      : lit
+      ? 0.48
+      : 0.16;
+    glow.opacity = THREE.MathUtils.lerp(glow.opacity, target, dt * 6);
   });
 
   const frameH = aspect > 1.1 ? 1.75 : 2.15;
@@ -269,64 +279,63 @@ export const PhotoFrame3D: React.FC<PhotoFrame3DProps> = ({
         onSelect();
       }}
     >
-      {/* Outer ornate radiant gold backing glow halo */}
+      {/* Outer ornate radiant gold backing glow halo (zero-light meshBasicMaterial!) */}
       <mesh position={[0, 0, -0.02]}>
         <boxGeometry
           args={[
-            frameW + border * 2 + matPad * 2 + (isSecret ? 0.32 : 0.16),
-            frameH + border * 2 + matPad * 2 + (isSecret ? 0.32 : 0.16),
+            frameW + border * 2 + matPad * 2 + (isSecret ? 0.34 : 0.18),
+            frameH + border * 2 + matPad * 2 + (isSecret ? 0.34 : 0.18),
             0.04,
           ]}
         />
-        <meshStandardMaterial
+        <meshBasicMaterial
           ref={glowMatRef}
-          color={isSecret ? '#ffdf78' : '#d4af37'}
-          emissive={isSecret ? '#ffcb47' : '#f2c968'}
-          emissiveIntensity={isSecret ? 1.1 : 0.12}
-          roughness={0.28}
-          metalness={0.85}
+          color={isSecret ? '#ffd86b' : '#f2c968'}
+          transparent
+          opacity={isSecret ? 0.55 : 0.16}
+          depthWrite={false}
         />
       </mesh>
 
       {/* Main carved gold frame bars (brighter & thicker royal gold on Memory #16!) */}
-      <mesh position={[0, frameH / 2 + matPad + border / 2, 0.06]} castShadow>
+      <mesh position={[0, frameH / 2 + matPad + border / 2, 0.06]}>
         <boxGeometry args={[frameW + matPad * 2 + border * 2, border, isSecret ? 0.16 : 0.11]} />
         <meshStandardMaterial
           color={frameMetalColor}
           emissive={frameMetalEmissive}
           emissiveIntensity={frameMetalEmissiveIntensity}
           roughness={isSecret ? 0.18 : 0.28}
-          metalness={0.94}
+          metalness={0.85}
         />
       </mesh>
-      <mesh position={[0, -(frameH / 2 + matPad + border / 2), 0.06]} castShadow>
+      <mesh position={[0, -(frameH / 2 + matPad + border / 2), 0.06]}>
         <boxGeometry args={[frameW + matPad * 2 + border * 2, border, isSecret ? 0.16 : 0.11]} />
         <meshStandardMaterial
           color={frameMetalColor}
           emissive={frameMetalEmissive}
           emissiveIntensity={frameMetalEmissiveIntensity}
           roughness={isSecret ? 0.18 : 0.28}
-          metalness={0.94}
+          metalness={0.85}
         />
       </mesh>
-      <mesh position={[-(frameW / 2 + matPad + border / 2), 0, 0.06]} castShadow>
+      <mesh position={[-(frameW / 2 + matPad + border / 2), 0, 0.06]}>
         <boxGeometry args={[border, frameH + matPad * 2, isSecret ? 0.16 : 0.11]} />
         <meshStandardMaterial
           color={frameMetalColor}
           emissive={frameMetalEmissive}
           emissiveIntensity={frameMetalEmissiveIntensity}
           roughness={isSecret ? 0.18 : 0.28}
-          metalness={0.94}
+          metalness={0.85}
         />
       </mesh>
-      <mesh position={[frameW / 2 + matPad + border / 2, 0, 0.06]} castShadow>
+      <mesh position={[frameW / 2 + matPad + border / 2, 0, 0.06]}>
         <boxGeometry args={[border, frameH + matPad * 2, isSecret ? 0.16 : 0.11]} />
         <meshStandardMaterial
           color={frameMetalColor}
           emissive={frameMetalEmissive}
           emissiveIntensity={frameMetalEmissiveIntensity}
           roughness={isSecret ? 0.18 : 0.28}
-          metalness={0.94}
+          metalness={0.85}
         />
       </mesh>
 
@@ -365,50 +374,45 @@ export const PhotoFrame3D: React.FC<PhotoFrame3DProps> = ({
         </>
       )}
 
-      {/* Warm cream museum mat board (gold-tinted on Memory #16) */}
+      {/* Warm cream museum mat board (gold-tinted on Memory #16, zero PBR cost) */}
       <mesh position={[0, 0, 0.02]}>
         <planeGeometry args={[frameW + matPad * 2, frameH + matPad * 2]} />
-        <meshStandardMaterial
-          color={isSecret ? '#f9e7b2' : '#f5ebd6'}
-          roughness={isSecret ? 0.55 : 0.92}
-          metalness={isSecret ? 0.35 : 0.0}
-        />
+        <meshBasicMaterial color={isSecret ? '#f9e7b2' : '#f2e6cf'} />
       </mesh>
 
-      {/* Photograph or locked golden veil surface */}
+      {/* Photograph or locked golden veil surface (crisp self-lit museum canvas, zero shader stalls!) */}
       <mesh position={[0, 0, 0.032]}>
         <planeGeometry args={[frameW, frameH]} />
-        <meshStandardMaterial
+        <meshBasicMaterial
           map={texture || placeholder}
-          roughness={0.55}
-          metalness={0.02}
-          emissive={isSecret ? '#ffdfa0' : '#fff6e0'}
-          emissiveMap={texture || placeholder}
-          emissiveIntensity={focused ? 0.36 : active || hovered || isSecret ? 0.28 : 0.06}
+          toneMapped={false}
+          color={focused || active || hovered || isSecret ? '#ffffff' : '#ede4d5'}
         />
       </mesh>
 
       {/* Brass gallery picture light bar above frame */}
       <mesh position={[0, frameH / 2 + matPad + border + 0.24, 0.24]} rotation={[0, 0, Math.PI / 2]}>
-        <cylinderGeometry args={[0.024, 0.024, Math.min(1.25, frameW * 0.7), 10]} />
-        <meshStandardMaterial color={frameMetalColor} roughness={0.22} metalness={0.92} />
+        <cylinderGeometry args={[0.024, 0.024, Math.min(1.25, frameW * 0.7), 8]} />
+        <meshBasicMaterial color={focused || active || hovered || isSecret ? '#ffe49e' : '#d4af37'} />
       </mesh>
       <mesh position={[0, frameH / 2 + matPad + border + 0.22, 0.1]}>
         <boxGeometry args={[0.06, 0.03, 0.28]} />
-        <meshStandardMaterial color="#b89127" roughness={0.3} metalness={0.88} />
+        <meshBasicMaterial color="#b89127" />
       </mesh>
 
-      {/* Only activate real-time pointLight for the nearby/focused/secret frame (huge mobile FPS boost!) */}
+      {/* Soft additive wall-wash glow beneath the brass picture light (replaces laggy pointLight!) */}
       {(isSecret || focused || active || hovered) && (
-        <pointLight
-          ref={spotRef}
-          position={[0, frameH / 2 + 0.25, 0.95]}
-          color={isSecret ? '#ffd872' : '#ffe2ad'}
-          intensity={isSecret ? 4.4 : 2.6}
-          distance={isSecret ? 7.5 : 5.6}
-          decay={2}
-        />
+        <mesh position={[0, frameH / 2 + matPad + 0.02, 0.045]}>
+          <planeGeometry args={[frameW * 1.15, frameH * 0.72]} />
+          <meshBasicMaterial
+            color={isSecret ? '#ffd872' : '#ffe2ad'}
+            transparent
+            opacity={isSecret ? 0.14 : focused ? 0.12 : 0.07}
+            depthWrite={false}
+            blending={THREE.AdditiveBlending}
+          />
+        </mesh>
       )}
     </group>
   );
-};
+});

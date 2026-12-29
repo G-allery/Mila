@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef } from 'react';
 
 export interface WalkInput {
   /** -1 = left, +1 = right relative to screen */
@@ -16,11 +16,17 @@ interface WalkControlsProps {
 // Luxury mobile-first virtual thumbstick + subtle desktop WASD/Arrow indicator
 export const WalkControls: React.FC<WalkControlsProps> = ({ active, progressPct, inputRef }) => {
   const padRef = useRef<HTMLDivElement | null>(null);
+  const knobElRef = useRef<HTMLDivElement | null>(null);
   const pointerIdRef = useRef<number | null>(null);
-  const [knob, setKnob] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
   const keysRef = useRef<Set<string>>(new Set());
 
   const MAX_RADIUS = 34;
+
+  const setKnobTransform = useCallback((x: number, y: number) => {
+    if (knobElRef.current) {
+      knobElRef.current.style.transform = `translate(${x}px, ${y}px)`;
+    }
+  }, []);
 
   const syncKeyboard = useCallback(() => {
     const keys = keysRef.current;
@@ -45,7 +51,7 @@ export const WalkControls: React.FC<WalkControlsProps> = ({ active, progressPct,
     if (!active) {
       inputRef.current.x = 0;
       inputRef.current.y = 0;
-      setKnob({ x: 0, y: 0 });
+      setKnobTransform(0, 0);
       keysRef.current.clear();
       return;
     }
@@ -85,7 +91,7 @@ export const WalkControls: React.FC<WalkControlsProps> = ({ active, progressPct,
       dx = (dx / dist) * MAX_RADIUS;
       dy = (dy / dist) * MAX_RADIUS;
     }
-    setKnob({ x: dx, y: dy });
+    setKnobTransform(dx, dy);
     inputRef.current.x = dx / MAX_RADIUS;
     inputRef.current.y = -dy / MAX_RADIUS;
   };
@@ -131,13 +137,13 @@ export const WalkControls: React.FC<WalkControlsProps> = ({ active, progressPct,
             e.stopPropagation();
             if (pointerIdRef.current !== e.pointerId) return;
             pointerIdRef.current = null;
-            setKnob({ x: 0, y: 0 });
+            setKnobTransform(0, 0);
             syncKeyboard();
           }}
           onPointerCancel={(e) => {
             e.stopPropagation();
             pointerIdRef.current = null;
-            setKnob({ x: 0, y: 0 });
+            setKnobTransform(0, 0);
             syncKeyboard();
           }}
           className="relative flex h-20 w-20 touch-none items-center justify-center rounded-full border border-gold-400/45 bg-burgundy-950/55 shadow-luxury backdrop-blur-md sm:h-24 sm:w-24"
@@ -148,8 +154,9 @@ export const WalkControls: React.FC<WalkControlsProps> = ({ active, progressPct,
           <span className="absolute left-1.5 h-1.5 w-1.5 rounded-full bg-gold-300/35" />
           <span className="absolute right-1.5 h-1.5 w-1.5 rounded-full bg-gold-300/35" />
           <div
-            style={{ transform: `translate(${knob.x}px, ${knob.y}px)` }}
-            className="h-9 w-9 rounded-full border border-gold-200/80 bg-gradient-to-b from-gold-300/90 to-gold-500/85 shadow-gold transition-transform duration-75 sm:h-11 sm:w-11"
+            ref={knobElRef}
+            style={{ transform: 'translate(0px, 0px)' }}
+            className="h-9 w-9 rounded-full border border-gold-200/80 bg-gradient-to-b from-gold-300/90 to-gold-500/85 shadow-gold will-change-transform sm:h-11 sm:w-11"
           />
         </div>
         <span className="hidden rounded-full border border-gold-400/25 bg-burgundy-950/65 px-2.5 py-0.5 text-[10px] font-medium tracking-wider text-gold-200/85 backdrop-blur-sm [@media(pointer:fine)]:inline">

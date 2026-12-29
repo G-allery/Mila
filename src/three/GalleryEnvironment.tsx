@@ -1,5 +1,4 @@
-import React, { useMemo, useRef } from 'react';
-import { useFrame } from '@react-three/fiber';
+import React, { useMemo } from 'react';
 import * as THREE from 'three';
 import type { GalleryPhoto } from '../types/cms';
 import { isVideoMediaUrl } from '../lib/imageOptimize';
@@ -101,36 +100,9 @@ interface GalleryEnvironmentProps {
   isFinale: boolean;
   isMobile: boolean;
   onSelectFrame?: (slot: GalleryFrameSlot) => void;
-  showWingDoors?: boolean;
-  cinemaCompleted?: boolean;
-  conversationCompleted?: boolean;
-  messageRoomUnlocked?: boolean;
-  onSelectWingDoor?: (door: 'cinema' | 'conversation' | 'letter') => void;
 }
 
-function makeDoorPlaqueTexture(title: string, subtitle: string, lit: boolean): THREE.CanvasTexture {
-  const c = document.createElement('canvas');
-  c.width = 512;
-  c.height = 148;
-  const ctx = c.getContext('2d')!;
-  ctx.fillStyle = lit ? '#3d1020' : '#1b060d';
-  ctx.fillRect(0, 0, 512, 148);
-  ctx.strokeStyle = lit ? '#fae08f' : '#8a6d30';
-  ctx.lineWidth = 6;
-  ctx.strokeRect(10, 10, 492, 128);
-  ctx.fillStyle = lit ? '#ffeab0' : '#c8ad6c';
-  ctx.textAlign = 'center';
-  ctx.font = '600 42px Georgia, serif';
-  ctx.fillText(title, 256, 70);
-  ctx.fillStyle = lit ? '#fff5dc' : 'rgba(251,246,236,0.6)';
-  ctx.font = 'italic 22px Georgia, serif';
-  ctx.fillText(subtitle, 256, 112);
-  const tex = new THREE.CanvasTexture(c);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  return tex;
-}
-
-export const GalleryEnvironment: React.FC<GalleryEnvironmentProps> = ({
+export const GalleryEnvironment: React.FC<GalleryEnvironmentProps> = React.memo(({
   photos,
   activePhotoIndex,
   focusedPhotoIndex,
@@ -139,46 +111,7 @@ export const GalleryEnvironment: React.FC<GalleryEnvironmentProps> = ({
   isFinale,
   isMobile,
   onSelectFrame,
-  showWingDoors = true,
-  cinemaCompleted = false,
-  conversationCompleted = false,
-  messageRoomUnlocked = true,
-  onSelectWingDoor,
 }) => {
-  const barrierLeftRef = useRef<THREE.Mesh>(null);
-  const barrierRightRef = useRef<THREE.Mesh>(null);
-  const barrierOpenRef = useRef(messageRoomUnlocked ? 1 : 0);
-
-  const cinemaSignTex = useMemo(
-    () =>
-      makeDoorPlaqueTexture(
-        'VINTAGE CINEMA',
-        cinemaCompleted ? 'Visited ✓ — Enter again' : 'Tap or walk in',
-        cinemaCompleted
-      ),
-    [cinemaCompleted]
-  );
-  const messagesSignTex = useMemo(
-    () =>
-      makeDoorPlaqueTexture(
-        'MESSAGES ROOM',
-        conversationCompleted ? 'Visited ✓ — Enter again' : 'Tap or walk in',
-        conversationCompleted
-      ),
-    [conversationCompleted]
-  );
-
-  useFrame((_, delta) => {
-    const dt = Math.min(delta, 0.05);
-    const target = messageRoomUnlocked ? 1 : 0;
-    barrierOpenRef.current = THREE.MathUtils.lerp(barrierOpenRef.current, target, dt * 2.2);
-    if (barrierLeftRef.current) {
-      barrierLeftRef.current.position.x = -0.78 - barrierOpenRef.current * 1.15;
-    }
-    if (barrierRightRef.current) {
-      barrierRightRef.current.position.x = 0.78 + barrierOpenRef.current * 1.15;
-    }
-  });
   const metrics = useMemo(() => getGalleryMetrics(photos.length), [photos.length]);
 
   const marbleTexture = useMemo(() => {
@@ -288,310 +221,178 @@ export const GalleryEnvironment: React.FC<GalleryEnvironmentProps> = ({
 
   return (
     <group>
-      {/* Cream marble glossy floor (single-pass PBR — silky 60 FPS with ZERO double-render lag!) */}
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0, aisleMidZ]} receiveShadow>
+      {/* Cream marble glossy floor (single-pass PBR — silky 60 FPS!) */}
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0, aisleMidZ]}>
         <planeGeometry args={[HALL_WIDTH + 0.4, aisleLen]} />
         <meshStandardMaterial
           map={marbleTexture}
-          roughness={0.24}
-          metalness={0.14}
+          roughness={0.32}
+          metalness={0.08}
           color="#f4ead7"
-          envMapIntensity={0.95}
         />
       </mesh>
 
       {/* Center subtle blush-burgundy runner carpet guiding Milly forward */}
-      <mesh position={[0, 0.008, aisleMidZ + 2.2]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
+      <mesh position={[0, 0.008, aisleMidZ + 2.2]} rotation={[-Math.PI / 2, 0, 0]}>
         <planeGeometry args={[1.9, aisleLen - 4.4]} />
-        <meshStandardMaterial color="#6e1932" roughness={0.92} />
+        <meshBasicMaterial color="#6e1932" />
       </mesh>
       <mesh position={[-0.93, 0.011, aisleMidZ + 2.2]} rotation={[-Math.PI / 2, 0, 0]}>
         <planeGeometry args={[0.06, aisleLen - 4.4]} />
-        <meshStandardMaterial color="#d4af37" roughness={0.32} metalness={0.82} />
+        <meshBasicMaterial color="#d4af37" />
       </mesh>
       <mesh position={[0.93, 0.011, aisleMidZ + 2.2]} rotation={[-Math.PI / 2, 0, 0]}>
         <planeGeometry args={[0.06, aisleLen - 4.4]} />
-        <meshStandardMaterial color="#d4af37" roughness={0.32} metalness={0.82} />
+        <meshBasicMaterial color="#d4af37" />
       </mesh>
 
-      {/* Subtle golden aisle guide diamonds */}
+      {/* Subtle golden aisle guide diamonds (zero PBR shader cost!) */}
       {floorDiamonds.map((z) => (
         <mesh key={`d-${z}`} position={[0, 0.014, z]} rotation={[-Math.PI / 2, 0, Math.PI / 4]}>
           <planeGeometry args={[0.16, 0.16]} />
-          <meshStandardMaterial
-            color="#f2dea0"
-            emissive="#d4af37"
-            emissiveIntensity={0.32}
-            roughness={0.3}
-            metalness={0.8}
-          />
+          <meshBasicMaterial color="#f2dea0" />
         </mesh>
       ))}
 
       {/* Left Deep Burgundy Wall */}
-      <mesh position={[-HALL_WIDTH / 2, HALL_HEIGHT / 2, aisleMidZ]} rotation={[0, Math.PI / 2, 0]} receiveShadow>
+      <mesh position={[-HALL_WIDTH / 2, HALL_HEIGHT / 2, aisleMidZ]} rotation={[0, Math.PI / 2, 0]}>
         <planeGeometry args={[aisleLen, HALL_HEIGHT]} />
-        <meshStandardMaterial map={wallTexture} roughness={0.78} metalness={0.05} />
+        <meshStandardMaterial map={wallTexture} roughness={0.82} metalness={0.02} />
       </mesh>
 
       {/* Right Deep Burgundy Wall */}
-      <mesh position={[HALL_WIDTH / 2, HALL_HEIGHT / 2, aisleMidZ]} rotation={[0, -Math.PI / 2, 0]} receiveShadow>
+      <mesh position={[HALL_WIDTH / 2, HALL_HEIGHT / 2, aisleMidZ]} rotation={[0, -Math.PI / 2, 0]}>
         <planeGeometry args={[aisleLen, HALL_HEIGHT]} />
-        <meshStandardMaterial map={wallTexture} roughness={0.78} metalness={0.05} />
+        <meshStandardMaterial map={wallTexture} roughness={0.82} metalness={0.02} />
       </mesh>
 
       {/* Back entrance wall behind opening */}
       <mesh position={[0, HALL_HEIGHT / 2, -4.5]}>
         <planeGeometry args={[HALL_WIDTH + 0.4, HALL_HEIGHT]} />
-        <meshStandardMaterial color="#2a0812" roughness={0.85} />
+        <meshBasicMaterial color="#2a0812" />
       </mesh>
 
       {/* Gold Baseboard, Wainscoting & Crown Molding along long aisle */}
       <mesh position={[-HALL_WIDTH / 2 + 0.04, 0.14, aisleMidZ]}>
         <boxGeometry args={[0.08, 0.28, aisleLen]} />
-        <meshStandardMaterial color="#d4af37" roughness={0.32} metalness={0.82} />
+        <meshBasicMaterial color="#cfa83c" />
       </mesh>
       <mesh position={[HALL_WIDTH / 2 - 0.04, 0.14, aisleMidZ]}>
         <boxGeometry args={[0.08, 0.28, aisleLen]} />
-        <meshStandardMaterial color="#d4af37" roughness={0.32} metalness={0.82} />
+        <meshBasicMaterial color="#cfa83c" />
       </mesh>
       <mesh position={[-HALL_WIDTH / 2 + 0.05, 0.92, aisleMidZ]}>
         <boxGeometry args={[0.06, 0.06, aisleLen]} />
-        <meshStandardMaterial color="#caa23a" roughness={0.35} metalness={0.78} />
+        <meshBasicMaterial color="#c49b32" />
       </mesh>
       <mesh position={[HALL_WIDTH / 2 - 0.05, 0.92, aisleMidZ]}>
         <boxGeometry args={[0.06, 0.06, aisleLen]} />
-        <meshStandardMaterial color="#caa23a" roughness={0.35} metalness={0.78} />
+        <meshBasicMaterial color="#c49b32" />
       </mesh>
       <mesh position={[-HALL_WIDTH / 2 + 0.1, HALL_HEIGHT - 0.14, aisleMidZ]}>
         <boxGeometry args={[0.2, 0.22, aisleLen]} />
-        <meshStandardMaterial color="#d4af37" roughness={0.34} metalness={0.82} />
+        <meshBasicMaterial color="#d4af37" />
       </mesh>
       <mesh position={[HALL_WIDTH / 2 - 0.1, HALL_HEIGHT - 0.14, aisleMidZ]}>
         <boxGeometry args={[0.2, 0.22, aisleLen]} />
-        <meshStandardMaterial color="#d4af37" roughness={0.34} metalness={0.82} />
+        <meshBasicMaterial color="#d4af37" />
       </mesh>
 
       {/* Ceiling & glowing cove strip */}
       <mesh position={[0, HALL_HEIGHT, aisleMidZ]} rotation={[Math.PI / 2, 0, 0]}>
         <planeGeometry args={[HALL_WIDTH + 0.4, aisleLen]} />
-        <meshStandardMaterial color="#21060e" roughness={0.9} />
+        <meshBasicMaterial color="#21060e" />
       </mesh>
       <mesh position={[0, HALL_HEIGHT - 0.04, aisleMidZ]} rotation={[Math.PI / 2, 0, 0]}>
         <planeGeometry args={[2.2, aisleLen - 1.2]} />
-        <meshStandardMaterial
-          color="#f5e7cb"
-          emissive="#ffdca2"
-          emissiveIntensity={0.38}
-          roughness={0.7}
-        />
+        <meshBasicMaterial color="#f5dfB3" />
       </mesh>
 
       {/* Fluted pilasters & ceiling ribs */}
       {pilasters.map((z) => (
         <group key={z} position={[0, 0, z]}>
-          <mesh position={[-HALL_WIDTH / 2 + 0.12, HALL_HEIGHT / 2, 0]} receiveShadow>
+          <mesh position={[-HALL_WIDTH / 2 + 0.12, HALL_HEIGHT / 2, 0]}>
             <boxGeometry args={[0.22, HALL_HEIGHT, 0.34]} />
-            <meshStandardMaterial color="#3c0e1c" roughness={0.62} />
+            <meshBasicMaterial color="#3c0e1c" />
           </mesh>
           <mesh position={[-HALL_WIDTH / 2 + 0.23, HALL_HEIGHT / 2, 0]}>
             <boxGeometry args={[0.04, HALL_HEIGHT - 0.6, 0.06]} />
-            <meshStandardMaterial color="#d4af37" roughness={0.3} metalness={0.86} />
+            <meshBasicMaterial color="#d4af37" />
           </mesh>
-          <mesh position={[HALL_WIDTH / 2 - 0.12, HALL_HEIGHT / 2, 0]} receiveShadow>
+          <mesh position={[HALL_WIDTH / 2 - 0.12, HALL_HEIGHT / 2, 0]}>
             <boxGeometry args={[0.22, HALL_HEIGHT, 0.34]} />
-            <meshStandardMaterial color="#3c0e1c" roughness={0.62} />
+            <meshBasicMaterial color="#3c0e1c" />
           </mesh>
           <mesh position={[HALL_WIDTH / 2 - 0.23, HALL_HEIGHT / 2, 0]}>
             <boxGeometry args={[0.04, HALL_HEIGHT - 0.6, 0.06]} />
-            <meshStandardMaterial color="#d4af37" roughness={0.3} metalness={0.86} />
+            <meshBasicMaterial color="#d4af37" />
           </mesh>
           <mesh position={[0, HALL_HEIGHT - 0.18, 0]}>
             <boxGeometry args={[HALL_WIDTH, 0.24, 0.22]} />
-            <meshStandardMaterial color="#cfa83c" roughness={0.36} metalness={0.78} />
+            <meshBasicMaterial color="#cfa83c" />
           </mesh>
         </group>
       ))}
 
-      {/* Warm Ceiling Chandelier Fixtures along the aisle (keep real pointLights sparse for rock-solid FPS!) */}
-      {ceilingLights.map((z, idx) => (
+      {/* Warm Ceiling Chandelier Fixtures along the aisle (zero extra pointLights — silky 60 FPS!) */}
+      {ceilingLights.map((z) => (
         <group key={`light-${z}`} position={[0, HALL_HEIGHT - 0.72, z]}>
           <mesh position={[0, 0.35, 0]}>
-            <cylinderGeometry args={[0.025, 0.025, 0.7, 8]} />
-            <meshStandardMaterial color="#d4af37" roughness={0.25} metalness={0.9} />
+            <cylinderGeometry args={[0.025, 0.025, 0.7, 6]} />
+            <meshBasicMaterial color="#d4af37" />
           </mesh>
           <mesh rotation={[Math.PI / 2, 0, 0]}>
-            <torusGeometry args={[0.52, 0.032, 8, 22]} />
-            <meshStandardMaterial color="#e0be5a" roughness={0.25} metalness={0.9} />
+            <torusGeometry args={[0.52, 0.032, 6, 18]} />
+            <meshBasicMaterial color="#e0be5a" />
           </mesh>
           <mesh position={[0, -0.04, 0]}>
-            <sphereGeometry args={[0.14, 10, 8]} />
-            <meshStandardMaterial
-              color="#fff4da"
-              emissive="#ffdca0"
-              emissiveIntensity={1.5}
-              toneMapped={false}
-            />
+            <sphereGeometry args={[0.14, 8, 6]} />
+            <meshBasicMaterial color="#fff2cf" toneMapped={false} />
           </mesh>
-          {/* Only every 4th chandelier casts a real-time pointLight (cuts shader cost ~75%!) */}
-          {idx % 4 === 0 && (
-            <pointLight color="#ffdca6" intensity={2.2} distance={26} decay={1.6} />
-          )}
         </group>
       ))}
 
-      {/* Grand Arched Doorway leading into the lit Message Room! */}
+      {/* Grand Arched Doorway leading straight into the lit Message Room! */}
       <group position={[0, 0, metrics.archwayZ]}>
-        {/* Left wall panel flanking doorway */}
         <mesh position={[-(HALL_WIDTH / 2 + 1.55) / 2, HALL_HEIGHT / 2, 0]}>
           <boxGeometry args={[(HALL_WIDTH - 3.1) / 2, HALL_HEIGHT, 0.42]} />
-          <meshStandardMaterial color="#340a17" roughness={0.78} />
+          <meshBasicMaterial color="#340a17" />
         </mesh>
-        {/* Right wall panel flanking doorway */}
         <mesh position={[(HALL_WIDTH / 2 + 1.55) / 2, HALL_HEIGHT / 2, 0]}>
           <boxGeometry args={[(HALL_WIDTH - 3.1) / 2, HALL_HEIGHT, 0.42]} />
-          <meshStandardMaterial color="#340a17" roughness={0.78} />
+          <meshBasicMaterial color="#340a17" />
         </mesh>
-        {/* Top lintel wall above doorway */}
         <mesh position={[0, HALL_HEIGHT - 0.9, 0]}>
           <boxGeometry args={[3.3, 1.8, 0.42]} />
-          <meshStandardMaterial color="#340a17" roughness={0.78} />
+          <meshBasicMaterial color="#340a17" />
         </mesh>
-        {/* Ornate antique gold doorway pillars */}
         <mesh position={[-1.62, 2.0, 0]}>
           <boxGeometry args={[0.22, 4.0, 0.56]} />
-          <meshStandardMaterial color="#d4af37" roughness={0.28} metalness={0.88} />
+          <meshBasicMaterial color="#d4af37" />
         </mesh>
         <mesh position={[1.62, 2.0, 0]}>
           <boxGeometry args={[0.22, 4.0, 0.56]} />
-          <meshStandardMaterial color="#d4af37" roughness={0.28} metalness={0.88} />
+          <meshBasicMaterial color="#d4af37" />
         </mesh>
         <mesh position={[0, 4.02, 0]}>
           <boxGeometry args={[3.55, 0.24, 0.58]} />
-          <meshStandardMaterial color="#d4af37" roughness={0.28} metalness={0.88} />
+          <meshBasicMaterial color="#d4af37" />
         </mesh>
         {/* Live ticking Together Clock plaque mounted right above the Message Room archway! */}
         <TogetherClock3D position={[0, 4.86, -0.3]} rotationY={Math.PI} />
-
-        {/* Two completion symbols flanking the archway (Film Reel = Cinema, Chat Bubble = Messages) */}
-        {showWingDoors && (
-          <>
-            <mesh position={[-2.15, 4.25, -0.28]}>
-              <torusGeometry args={[0.24, 0.06, 8, 18]} />
-              <meshStandardMaterial
-                color={cinemaCompleted ? '#ffe48f' : '#5e4c2a'}
-                emissive={cinemaCompleted ? '#ffbe4d' : '#000000'}
-                emissiveIntensity={cinemaCompleted ? 1.8 : 0}
-                roughness={0.25}
-                metalness={0.85}
-              />
-            </mesh>
-            <mesh position={[2.15, 4.25, -0.28]}>
-              <sphereGeometry args={[0.22, 12, 10]} />
-              <meshStandardMaterial
-                color={conversationCompleted ? '#ffe48f' : '#5e4c2a'}
-                emissive={conversationCompleted ? '#ffbe4d' : '#000000'}
-                emissiveIntensity={conversationCompleted ? 1.8 : 0}
-                roughness={0.25}
-                metalness={0.85}
-              />
-            </mesh>
-            {/* Locked sliding barrier doors inside the archway until BOTH rooms are visited */}
-            <mesh
-              ref={barrierLeftRef}
-              position={[-0.78, 1.96, -0.05]}
-              onClick={(e) => {
-                if (!messageRoomUnlocked) {
-                  e.stopPropagation();
-                  onSelectWingDoor?.('letter');
-                }
-              }}
-            >
-              <boxGeometry args={[1.56, 3.92, 0.14]} />
-              <meshStandardMaterial color="#2a0712" roughness={0.5} metalness={0.28} />
-            </mesh>
-            <mesh
-              ref={barrierRightRef}
-              position={[0.78, 1.96, -0.05]}
-              onClick={(e) => {
-                if (!messageRoomUnlocked) {
-                  e.stopPropagation();
-                  onSelectWingDoor?.('letter');
-                }
-              }}
-            >
-              <boxGeometry args={[1.56, 3.92, 0.14]} />
-              <meshStandardMaterial color="#2a0712" roughness={0.5} metalness={0.28} />
-            </mesh>
-          </>
-        )}
-
-        {/* Soft warm doorway glow spilling out into the aisle as a beckoning beacon */}
-        <pointLight position={[0, 2.8, 1.2]} color="#ffc872" intensity={2.6} distance={11} decay={1.8} />
       </group>
-
-      {/* PHYSICAL SIDE DOORS RIGHT AT THE END OF THE GALLERY AISLE (BESIDE MEMORY #16!) */}
-      {showWingDoors && (
-        <>
-          {/* LEFT WALL: Vintage Cinema Door */}
-          <group
-            position={[-HALL_WIDTH / 2 + 0.12, 0, metrics.archwayZ - 2.35]}
-            rotation={[0, Math.PI / 2, 0]}
-            onClick={(e) => {
-              e.stopPropagation();
-              onSelectWingDoor?.('cinema');
-            }}
-          >
-            <mesh position={[0, 1.85, 0]}>
-              <boxGeometry args={[2.25, 3.7, 0.16]} />
-              <meshStandardMaterial color={cinemaCompleted ? '#f2d37a' : '#c9a230'} roughness={0.24} metalness={0.88} />
-            </mesh>
-            <mesh position={[0, 1.78, 0.08]}>
-              <boxGeometry args={[1.88, 3.44, 0.08]} />
-              <meshStandardMaterial color="#3c0c1b" roughness={0.56} />
-            </mesh>
-            <mesh position={[0, 4.18, 0.05]}>
-              <planeGeometry args={[2.35, 0.68]} />
-              <meshBasicMaterial map={cinemaSignTex} />
-            </mesh>
-          </group>
-
-          {/* RIGHT WALL: Messages / Conversation Archive Door */}
-          <group
-            position={[HALL_WIDTH / 2 - 0.12, 0, metrics.archwayZ - 2.35]}
-            rotation={[0, -Math.PI / 2, 0]}
-            onClick={(e) => {
-              e.stopPropagation();
-              onSelectWingDoor?.('conversation');
-            }}
-          >
-            <mesh position={[0, 1.85, 0]}>
-              <boxGeometry args={[2.25, 3.7, 0.16]} />
-              <meshStandardMaterial color={conversationCompleted ? '#f2d37a' : '#c9a230'} roughness={0.24} metalness={0.88} />
-            </mesh>
-            <mesh position={[0, 1.78, 0.08]}>
-              <boxGeometry args={[1.88, 3.44, 0.08]} />
-              <meshStandardMaterial color="#3c1b10" roughness={0.58} />
-            </mesh>
-            <mesh position={[0, 4.18, 0.05]}>
-              <planeGeometry args={[2.35, 0.68]} />
-              <meshBasicMaterial map={messagesSignTex} />
-            </mesh>
-          </group>
-        </>
-      )}
 
       {/* Center Bouquet Hall inlaid gold ring */}
       <mesh position={[0, 0.006, 2.0]} rotation={[-Math.PI / 2, 0, 0]}>
-        <ringGeometry args={[1.55, 1.68, 48]} />
-        <meshStandardMaterial color="#d4af37" roughness={0.32} metalness={0.82} />
+        <ringGeometry args={[1.55, 1.68, 36]} />
+        <meshBasicMaterial color="#d4af37" />
       </mesh>
       <mesh position={[0, 0.005, 2.0]} rotation={[-Math.PI / 2, 0, 0]}>
-        <ringGeometry args={[1.85, 1.89, 48]} />
-        <meshStandardMaterial color="#c99f32" roughness={0.38} metalness={0.78} />
+        <ringGeometry args={[1.85, 1.89, 36]} />
+        <meshBasicMaterial color="#c99f32" />
       </mesh>
 
-      {/* Dynamic Gold-Framed Photographs along the long aisle (Memory #16 is a special locked golden frame!) */}
+      {/* Dynamic Gold-Framed Photographs along the long aisle (last frame is a special locked golden frame!) */}
       {frameSlots.map((slot) => (
         <PhotoFrame3D
           key={slot.key}
@@ -610,4 +411,4 @@ export const GalleryEnvironment: React.FC<GalleryEnvironmentProps> = ({
       ))}
     </group>
   );
-};
+});

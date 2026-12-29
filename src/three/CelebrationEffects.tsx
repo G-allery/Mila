@@ -20,29 +20,23 @@ export const GoldenParticles: React.FC<{
 }) => {
   const pointsRef = useRef<THREE.Points>(null);
 
-  const [positions, speeds] = useMemo(() => {
+  const positions = useMemo(() => {
     const pos = new Float32Array(count * 3);
-    const spd = new Float32Array(count);
     for (let i = 0; i < count; i++) {
       pos[i * 3] = (Math.random() - 0.5) * spreadX;
       pos[i * 3 + 1] = Math.random() * spreadY;
       pos[i * 3 + 2] = centerZ + (Math.random() - 0.5) * spreadZ;
-      spd[i] = 0.14 + Math.random() * 0.28;
     }
-    return [pos, spd];
+    return pos;
   }, [count, spreadX, spreadY, spreadZ, centerZ]);
 
-  useFrame((_, delta) => {
-    const geo = pointsRef.current?.geometry;
-    if (!geo) return;
-    const attr = geo.attributes.position as THREE.BufferAttribute;
-    const dt = Math.min(delta, 0.05);
-    for (let i = 0; i < count; i++) {
-      let y = attr.getY(i) + speeds[i] * dt;
-      if (y > spreadY) y = 0.1;
-      attr.setY(i, y);
-    }
-    attr.needsUpdate = true;
+  // Zero-upload GPU transform drift (no per-frame vertex buffer rewriting!)
+  useFrame(({ clock }) => {
+    const pts = pointsRef.current;
+    if (!pts) return;
+    const t = clock.elapsedTime;
+    pts.position.y = Math.sin(t * 0.42) * 0.22;
+    pts.position.x = Math.cos(t * 0.27) * 0.14;
   });
 
   return (

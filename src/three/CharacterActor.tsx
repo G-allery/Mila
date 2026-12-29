@@ -131,7 +131,16 @@ export const CharacterActor: React.FC<CharacterActorProps> = ({
   const actionsRef = useRef<Map<string, THREE.AnimationAction>>(new Map());
   const currentActionRef = useRef<THREE.AnimationAction | null>(null);
   const clipsRef = useRef<THREE.AnimationClip[]>([]);
-  const morphMeshesRef = useRef<THREE.Mesh[]>([]);
+  const morphTargetsRef = useRef<
+    {
+      influences: number[];
+      blink: number[];
+      smile: number[];
+      squint: number[];
+      surprise: number[];
+      jaw: number[];
+    }[]
+  >([]);
   const fallbackRigRef = useRef<CharacterRigController | null>(null);
 
   // Direct references to the REAL SkinnedMesh skeleton bones (never duplicate empty nodes!)
@@ -185,7 +194,26 @@ export const CharacterActor: React.FC<CharacterActorProps> = ({
       loadAnimatedGlb(url, onProgress)
         .then(({ scene, animations, morphMeshes }) => {
           if (!active) return;
-          morphMeshesRef.current = morphMeshes;
+          // Pre-index morph targets ONCE on load (zero Object.entries GC allocations per frame!)
+          morphTargetsRef.current = morphMeshes
+            .filter((m) => m.morphTargetDictionary && m.morphTargetInfluences)
+            .map((m) => {
+              const dict = m.morphTargetDictionary!;
+              const blink: number[] = [];
+              const smile: number[] = [];
+              const squint: number[] = [];
+              const surprise: number[] = [];
+              const jaw: number[] = [];
+              for (const [k, idx] of Object.entries(dict)) {
+                const lower = k.toLowerCase();
+                if (lower.includes('blink')) blink.push(idx);
+                else if (lower.includes('cheeksquint')) squint.push(idx);
+                else if (lower.includes('smile')) smile.push(idx);
+                else if (lower.includes('jawopen')) jaw.push(idx);
+                else if (lower.includes('eyewide') || lower.includes('browouterup')) surprise.push(idx);
+              }
+              return { influences: m.morphTargetInfluences!, blink, smile, squint, surprise, jaw };
+            });
           clipsRef.current = animations;
 
           // Collect REAL skinned bones straight from SkinnedMesh.skeleton.bones!
@@ -341,9 +369,9 @@ export const CharacterActor: React.FC<CharacterActorProps> = ({
         }
       }
 
-      // Live facial morph animation (blinking, warm smile, surprise)
-      const morphs = morphMeshesRef.current;
-      if (morphs.length > 0) {
+      // Zero-allocation facial morph animation (blinking, warm smile, surprise)
+      const morphTargets = morphTargetsRef.current;
+      if (morphTargets.length > 0) {
         blinkTimerRef.current += dt;
         let blink = 0;
         if (blinkTimerRef.current > nextBlinkRef.current) {
@@ -368,22 +396,14 @@ export const CharacterActor: React.FC<CharacterActorProps> = ({
         smileRef.current = THREE.MathUtils.lerp(smileRef.current, targetSmile, dt * 4.5);
         surpriseRef.current = THREE.MathUtils.lerp(surpriseRef.current, targetSurprise, dt * 6);
 
-        for (const mesh of morphs) {
-          const dict = mesh.morphTargetDictionary;
-          const inf = mesh.morphTargetInfluences;
-          if (!dict || !inf) continue;
-          for (const [k, idx] of Object.entries(dict)) {
-            const lower = k.toLowerCase();
-            if (lower.includes('blink')) inf[idx] = blink;
-            else if (lower.includes('smile') || lower.includes('cheeksquint'))
-              inf[idx] = smileRef.current * (lower.includes('squint') ? 0.35 : 1);
-            else if (
-              lower.includes('eyewide') ||
-              lower.includes('browouterup') ||
-              lower.includes('jawopen')
-            )
-              inf[idx] = surpriseRef.current * (lower.includes('jaw') ? 0.28 : 0.7);
-          }
+        for (let m = 0; m < morphTargets.length; m++) {
+          const mt = morphTargets[m];
+          const inf = mt.influences;
+          for (let i = 0; i < mt.blink.length; i++) inf[mt.blink[i]] = blink;
+          for (let i = 0; i < mt.smile.length; i++) inf[mt.smile[i]] = smileRef.current;
+          for (let i = 0; i < mt.squint.length; i++) inf[mt.squint[i]] = smileRef.current * 0.35;
+          for (let i = 0; i < mt.surprise.length; i++) inf[mt.surprise[i]] = surpriseRef.current * 0.7;
+          for (let i = 0; i < mt.jaw.length; i++) inf[mt.jaw[i]] = surpriseRef.current * 0.28;
         }
       }
     } else if (fallbackRigRef.current) {
