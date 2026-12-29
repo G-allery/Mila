@@ -17,6 +17,7 @@ import { SceneHUD } from '../components/SceneHUD';
 import { WalkControls, type WalkInput } from '../components/WalkControls';
 import { PinVaultModal } from '../components/PinVaultModal';
 import { ConversationArchiveOverlay } from '../components/ConversationArchiveOverlay';
+import { CinemaVideoOverlay } from '../components/CinemaVideoOverlay';
 import { ArrowLeft, CheckCircle2, Film, MessageSquare, TrainFront } from 'lucide-react';
 
 const ROOM_STATE_KEY = 'mm_last_memories_rooms_v1';
@@ -114,7 +115,8 @@ export const PublicExperience: React.FC<PublicExperienceProps> = ({ draftPreview
   const [archiveOpen, setArchiveOpen] = useState(false);
   const [hubNotice, setHubNotice] = useState<string | null>(null);
   const [trainPhase, setTrainPhase] = useState<string>('');
-  const [trainFadeBlack, setTrainFadeBlack] = useState(0);
+  const [returnToGalleryEndNonce, setReturnToGalleryEndNonce] = useState(0);
+  const trainBlackElRef = useRef<HTMLDivElement | null>(null);
   const walkInputRef = useRef<WalkInput>({ x: 0, y: 0 });
   const convStartMsRef = useRef<number>(Date.now());
   const trainStartMsRef = useRef<number>(Date.now());
@@ -333,6 +335,8 @@ export const PublicExperience: React.FC<PublicExperienceProps> = ({ draftPreview
       if (door === 'cinema') {
         setCinemaError(null);
         setCinemaPhase('entering');
+        // Smoothly fade background music out & PAUSE it while inside the Vintage Cinema!
+        audioEngine.pauseAndFadeOut(1100);
         analyticsTracker.updateCinemaMetrics({ entered: true });
         analyticsTracker.logExpansionEvent('cinema_entered', 'cinema');
         setScene('cinema');
@@ -346,24 +350,34 @@ export const PublicExperience: React.FC<PublicExperienceProps> = ({ draftPreview
         setArchiveOpen(false);
         setScene('conversation_room');
       } else {
-        analyticsTracker.logExpansionEvent('final_room_inspected', 'hub', { unlocked: trainUnlocked });
+        analyticsTracker.logExpansionEvent('final_room_inspected', 'gallery', { unlocked: trainUnlocked });
         if (trainUnlocked) {
           analyticsTracker.updateTrainMetrics({ unlocked: true });
-          analyticsTracker.logExpansionEvent('final_room_unlocked', 'hub');
-          // Front door leads into the Letter room (Pink Carpet -> YES -> Letter)!
+          analyticsTracker.logExpansionEvent('final_room_unlocked', 'gallery');
           setScene('pink_carpet');
         } else {
-          analyticsTracker.logExpansionEvent('final_room_locked', 'hub', {
+          analyticsTracker.logExpansionEvent('final_room_locked', 'gallery', {
             cinema_completed: cinemaCompleted,
             conversation_completed: conversationCompleted,
           });
-          setHubNotice('Enter both the Vintage Cinema and Messages room first to unlock the Letter.');
+          setHubNotice('Visit both the Vintage Cinema (left door) and Messages Room (right door) to open the Message Room.');
           window.setTimeout(() => setHubNotice(null), 4200);
         }
       }
     },
     [trainUnlocked, cinemaCompleted, conversationCompleted]
   );
+
+  const exitToGalleryEnd = useCallback((fromCinema: boolean) => {
+    if (fromCinema) {
+      // Smoothly resume background music & fade it right back in when leaving Cinema!
+      audioEngine.resumeAndFadeIn(1400);
+    }
+    setArchiveOpen(false);
+    setCinemaPhase('');
+    setReturnToGalleryEndNonce((n) => n + 1);
+    setScene('gallery');
+  }, []);
 
   const handleAdvanceScene = useCallback(() => {
     audioEngine.playSfx('button_click');
@@ -380,7 +394,7 @@ export const PublicExperience: React.FC<PublicExperienceProps> = ({ draftPreview
         // Admin-controlled Train toggle: if disabled, jump straight to sunrise/sunset finale!
         if (expansion?.settings.train_enabled !== false) {
           trainStartMsRef.current = Date.now();
-          setTrainFadeBlack(0);
+          if (trainBlackElRef.current) trainBlackElRef.current.style.opacity = '0';
           analyticsTracker.updateTrainMetrics({ entered: true });
           analyticsTracker.logExpansionEvent('final_room_entered', 'train_station');
           return 'train_station';
@@ -425,7 +439,7 @@ export const PublicExperience: React.FC<PublicExperienceProps> = ({ draftPreview
     setCinemaError(null);
     setArchiveOpen(false);
     setTrainPhase('');
-    setTrainFadeBlack(0);
+    if (trainBlackElRef.current) trainBlackElRef.current.style.opacity = '0';
     try {
       sessionStorage.removeItem(ROOM_STATE_KEY);
     } catch {
@@ -469,11 +483,15 @@ export const PublicExperience: React.FC<PublicExperienceProps> = ({ draftPreview
       onGalleryIntro: (visible: boolean) => setGalleryIntroVisible(visible),
       onGalleryProgress: (pct: number) => setGalleryProgress(pct),
       onGalleryComplete: () => {
-        timersRef.current.push(
-          window.setTimeout(() => {
-            setScene(expansion?.settings.hub_enabled !== false ? 'hub' : 'pink_carpet');
-          }, 450)
-        );
+        // Walking into the archway opens the Message Room ONLY if BOTH Cinema & Messages are visited!
+        if (trainUnlocked) {
+          timersRef.current.push(
+            window.setTimeout(() => setScene('pink_carpet'), 350)
+          );
+        } else {
+          setHubNotice('Visit both the Vintage Cinema (left door) and Messages Room (right door) right beside Memory #16 first!');
+          window.setTimeout(() => setHubNotice(null), 4200);
+        }
       },
       onFinaleTimeUpdate: (t: number) => {
         setFinaleTime(t);
@@ -560,19 +578,19 @@ export const PublicExperience: React.FC<PublicExperienceProps> = ({ draftPreview
           analyticsTracker.logExpansionEvent('train_sunset_transition_started', 'train_station');
         }
       },
-      onTrainFade: (opacity: number) => {
-        setTrainFadeBlack(opacity);
-      },
       onTrainComplete: () => {
         const dur = Math.max(1, Math.round((Date.now() - trainStartMsRef.current) / 1000));
         analyticsTracker.updateTrainMetrics({ completed: true, secInc: dur });
         analyticsTracker.logExpansionEvent('train_exited', 'train_station', {}, dur);
         analyticsTracker.logExpansionEvent('finale_reached', 'final');
         setScene('final');
-        window.setTimeout(() => setTrainFadeBlack(0), 120);
+        // Smoothly fade IN from pure black into the sunset/sunrise scene!
+        window.setTimeout(() => {
+          if (trainBlackElRef.current) trainBlackElRef.current.style.opacity = '0';
+        }, 120);
       },
     }),
-    [handleSelectHubDoor, expansion]
+    [handleSelectHubDoor, trainUnlocked]
   );
 
   const loadingMessages = bundle
@@ -636,6 +654,8 @@ export const PublicExperience: React.FC<PublicExperienceProps> = ({ draftPreview
             cinemaMovieEndedNonce={cinemaMovieEndedNonce}
             cinemaReplayNonce={cinemaReplayNonce}
             trainMemoryPhotoUrls={trainMemoryPhotoUrls}
+            trainBlackElRef={trainBlackElRef}
+            returnToGalleryEndNonce={returnToGalleryEndNonce}
           />
         </CanvasErrorBoundary>
       )}
@@ -756,6 +776,68 @@ export const PublicExperience: React.FC<PublicExperienceProps> = ({ draftPreview
         </div>
       )}
 
+      {/* Hardware-accelerated zero-lag Vintage Cinema Video Screen Overlay */}
+      <CinemaVideoOverlay
+        visible={scene === 'cinema' && cinemaPhase === 'projector_started'}
+        videoUrl={expansion?.cinema.video_url || null}
+        title={expansion?.cinema.video_title || 'Our Film'}
+        replayNonce={cinemaReplayNonce}
+        onStarted={() => {
+          analyticsTracker.updateCinemaMetrics({ movieStarted: true });
+          analyticsTracker.logExpansionEvent('cinema_movie_started', 'cinema');
+        }}
+        onProgress={(sec) => {
+          analyticsTracker.updateCinemaMetrics({ movieSecSet: sec });
+        }}
+        onEnded={() => {
+          analyticsTracker.updateCinemaMetrics({ movieCompleted: true });
+          analyticsTracker.logExpansionEvent('cinema_movie_completed', 'cinema');
+          setCinemaMovieEndedNonce((n) => n + 1);
+        }}
+        onError={(msg) => setCinemaError(msg)}
+      />
+
+      {/* Quick room-door notice & discreet shortcut buttons near end of Gallery aisle */}
+      {scene === 'gallery' && galleryProgress >= 0.78 && focusedFrameIndex === null && !showPinVault && (
+        <div className="pointer-events-none fixed inset-x-0 bottom-0 z-30 flex flex-col items-center gap-2 px-4 pb-5 safe-area-pad">
+          {hubNotice && (
+            <div className="animate-spring-pop rounded-2xl border border-gold-400/50 bg-burgundy-950/92 px-4 py-2 text-center text-xs text-gold-100 shadow-luxury">
+              {hubNotice}
+            </div>
+          )}
+          <div className="pointer-events-auto flex flex-wrap items-center justify-center gap-2">
+            <button
+              type="button"
+              onClick={() => handleSelectHubDoor('cinema')}
+              className="inline-flex items-center gap-1.5 rounded-full border border-gold-400/45 bg-burgundy-950/85 px-3.5 py-2 text-xs font-medium text-gold-100 backdrop-blur-md active:scale-95"
+            >
+              <Film className="h-3.5 w-3.5 text-gold-300" />
+              <span>Cinema</span>
+              {cinemaCompleted && <CheckCircle2 className="h-3.5 w-3.5 text-emerald-300" />}
+            </button>
+            <button
+              type="button"
+              onClick={() => handleSelectHubDoor('conversation')}
+              className="inline-flex items-center gap-1.5 rounded-full border border-gold-400/45 bg-burgundy-950/85 px-3.5 py-2 text-xs font-medium text-gold-100 backdrop-blur-md active:scale-95"
+            >
+              <MessageSquare className="h-3.5 w-3.5 text-gold-300" />
+              <span>Messages</span>
+              {conversationCompleted && <CheckCircle2 className="h-3.5 w-3.5 text-emerald-300" />}
+            </button>
+            {trainUnlocked && (
+              <button
+                type="button"
+                onClick={() => handleSelectHubDoor('train')}
+                className="inline-flex items-center gap-1.5 rounded-full bg-gradient-to-b from-gold-300 to-gold-500 px-4 py-2 text-xs font-semibold text-burgundy-950 shadow-gold active:scale-95"
+              >
+                <CheckCircle2 className="h-3.5 w-3.5" />
+                <span>Enter Message Room</span>
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+
       {/* Vintage Cinema Discreet Controls */}
       {scene === 'cinema' && (
         <div className="pointer-events-none fixed inset-x-0 bottom-0 z-30 flex items-center justify-center gap-3 px-4 pb-5 safe-area-pad">
@@ -767,12 +849,12 @@ export const PublicExperience: React.FC<PublicExperienceProps> = ({ draftPreview
           {!expansion?.cinema.video_url && (
             <button
               type="button"
-              onClick={() => {
-                setCinemaCompleted(true);
-                analyticsTracker.updateCinemaMetrics({ completed: true });
-                analyticsTracker.logExpansionEvent('cinema_completed', 'cinema', { empty_fallback: true });
-                setScene('hub');
-              }}
+                onClick={() => {
+                  setCinemaCompleted(true);
+                  analyticsTracker.updateCinemaMetrics({ completed: true });
+                  analyticsTracker.logExpansionEvent('cinema_completed', 'cinema', { empty_fallback: true });
+                  exitToGalleryEnd(true);
+                }}
               className="pointer-events-auto rounded-full border border-gold-400/45 bg-burgundy-950/85 px-4 py-2 text-xs text-gold-100"
             >
               No film uploaded yet — Complete &amp; Return
@@ -793,11 +875,11 @@ export const PublicExperience: React.FC<PublicExperienceProps> = ({ draftPreview
                 type="button"
                 onClick={() => {
                   analyticsTracker.logExpansionEvent('cinema_exited', 'cinema');
-                  setScene('hub');
+                  exitToGalleryEnd(true);
                 }}
                 className="pointer-events-auto inline-flex items-center gap-1.5 rounded-full bg-gold-400 px-5 py-2 text-xs font-semibold text-burgundy-950"
               >
-                <ArrowLeft className="h-3.5 w-3.5" /> Return to Atrium
+                <ArrowLeft className="h-3.5 w-3.5" /> Back to Gallery
               </button>
             </>
           )}
@@ -806,7 +888,7 @@ export const PublicExperience: React.FC<PublicExperienceProps> = ({ draftPreview
               type="button"
               onClick={() => {
                 analyticsTracker.logExpansionEvent('cinema_exited', 'cinema');
-                setScene('hub');
+                exitToGalleryEnd(true);
               }}
               className="pointer-events-auto rounded-full border border-cream-200/20 bg-burgundy-950/70 px-3.5 py-1.5 text-[11px] text-cream-200/80 backdrop-blur-md"
             >
@@ -835,12 +917,11 @@ export const PublicExperience: React.FC<PublicExperienceProps> = ({ draftPreview
               const sec = Math.max(1, Math.round((Date.now() - convStartMsRef.current) / 1000));
               analyticsTracker.updateConversationMetrics({ secInc: sec });
               analyticsTracker.logExpansionEvent('conversation_room_exited', 'conversation_room', {}, sec);
-              setArchiveOpen(false);
-              setScene('hub');
+              exitToGalleryEnd(false);
             }}
             className="pointer-events-auto inline-flex items-center gap-1.5 rounded-full border border-gold-400/35 bg-burgundy-950/80 px-4 py-2 text-xs text-cream-100"
           >
-            <ArrowLeft className="h-3.5 w-3.5" /> Return to Atrium
+            <ArrowLeft className="h-3.5 w-3.5" /> Back to Gallery
           </button>
         </div>
       )}
@@ -853,12 +934,12 @@ export const PublicExperience: React.FC<PublicExperienceProps> = ({ draftPreview
           </p>
         </div>
       )}
-      {trainFadeBlack > 0.01 && (
-        <div
-          className="pointer-events-none fixed inset-0 z-40 bg-black"
-          style={{ opacity: trainFadeBlack }}
-        />
-      )}
+      {/* Zero-setState smooth 0.5s black fade curtain between Train -> Sunset/Sunrise */}
+      <div
+        ref={trainBlackElRef}
+        className="pointer-events-none fixed inset-0 z-40 bg-black transition-opacity duration-500"
+        style={{ opacity: 0 }}
+      />
 
       {/* Immersive Style-C WhatsApp Archive Overlay */}
       <ConversationArchiveOverlay

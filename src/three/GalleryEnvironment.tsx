@@ -1,4 +1,5 @@
-import React, { useMemo } from 'react';
+import React, { useMemo, useRef } from 'react';
+import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import type { GalleryPhoto } from '../types/cms';
 import { isVideoMediaUrl } from '../lib/imageOptimize';
@@ -100,6 +101,33 @@ interface GalleryEnvironmentProps {
   isFinale: boolean;
   isMobile: boolean;
   onSelectFrame?: (slot: GalleryFrameSlot) => void;
+  showWingDoors?: boolean;
+  cinemaCompleted?: boolean;
+  conversationCompleted?: boolean;
+  messageRoomUnlocked?: boolean;
+  onSelectWingDoor?: (door: 'cinema' | 'conversation' | 'letter') => void;
+}
+
+function makeDoorPlaqueTexture(title: string, subtitle: string, lit: boolean): THREE.CanvasTexture {
+  const c = document.createElement('canvas');
+  c.width = 512;
+  c.height = 148;
+  const ctx = c.getContext('2d')!;
+  ctx.fillStyle = lit ? '#3d1020' : '#1b060d';
+  ctx.fillRect(0, 0, 512, 148);
+  ctx.strokeStyle = lit ? '#fae08f' : '#8a6d30';
+  ctx.lineWidth = 6;
+  ctx.strokeRect(10, 10, 492, 128);
+  ctx.fillStyle = lit ? '#ffeab0' : '#c8ad6c';
+  ctx.textAlign = 'center';
+  ctx.font = '600 42px Georgia, serif';
+  ctx.fillText(title, 256, 70);
+  ctx.fillStyle = lit ? '#fff5dc' : 'rgba(251,246,236,0.6)';
+  ctx.font = 'italic 22px Georgia, serif';
+  ctx.fillText(subtitle, 256, 112);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
 }
 
 export const GalleryEnvironment: React.FC<GalleryEnvironmentProps> = ({
@@ -111,7 +139,46 @@ export const GalleryEnvironment: React.FC<GalleryEnvironmentProps> = ({
   isFinale,
   isMobile,
   onSelectFrame,
+  showWingDoors = true,
+  cinemaCompleted = false,
+  conversationCompleted = false,
+  messageRoomUnlocked = true,
+  onSelectWingDoor,
 }) => {
+  const barrierLeftRef = useRef<THREE.Mesh>(null);
+  const barrierRightRef = useRef<THREE.Mesh>(null);
+  const barrierOpenRef = useRef(messageRoomUnlocked ? 1 : 0);
+
+  const cinemaSignTex = useMemo(
+    () =>
+      makeDoorPlaqueTexture(
+        'VINTAGE CINEMA',
+        cinemaCompleted ? 'Visited ✓ — Enter again' : 'Tap or walk in',
+        cinemaCompleted
+      ),
+    [cinemaCompleted]
+  );
+  const messagesSignTex = useMemo(
+    () =>
+      makeDoorPlaqueTexture(
+        'MESSAGES ROOM',
+        conversationCompleted ? 'Visited ✓ — Enter again' : 'Tap or walk in',
+        conversationCompleted
+      ),
+    [conversationCompleted]
+  );
+
+  useFrame((_, delta) => {
+    const dt = Math.min(delta, 0.05);
+    const target = messageRoomUnlocked ? 1 : 0;
+    barrierOpenRef.current = THREE.MathUtils.lerp(barrierOpenRef.current, target, dt * 2.2);
+    if (barrierLeftRef.current) {
+      barrierLeftRef.current.position.x = -0.78 - barrierOpenRef.current * 1.15;
+    }
+    if (barrierRightRef.current) {
+      barrierRightRef.current.position.x = 0.78 + barrierOpenRef.current * 1.15;
+    }
+  });
   const metrics = useMemo(() => getGalleryMetrics(photos.length), [photos.length]);
 
   const marbleTexture = useMemo(() => {
@@ -405,9 +472,114 @@ export const GalleryEnvironment: React.FC<GalleryEnvironmentProps> = ({
         </mesh>
         {/* Live ticking Together Clock plaque mounted right above the Message Room archway! */}
         <TogetherClock3D position={[0, 4.86, -0.3]} rotationY={Math.PI} />
+
+        {/* Two completion symbols flanking the archway (Film Reel = Cinema, Chat Bubble = Messages) */}
+        {showWingDoors && (
+          <>
+            <mesh position={[-2.15, 4.25, -0.28]}>
+              <torusGeometry args={[0.24, 0.06, 8, 18]} />
+              <meshStandardMaterial
+                color={cinemaCompleted ? '#ffe48f' : '#5e4c2a'}
+                emissive={cinemaCompleted ? '#ffbe4d' : '#000000'}
+                emissiveIntensity={cinemaCompleted ? 1.8 : 0}
+                roughness={0.25}
+                metalness={0.85}
+              />
+            </mesh>
+            <mesh position={[2.15, 4.25, -0.28]}>
+              <sphereGeometry args={[0.22, 12, 10]} />
+              <meshStandardMaterial
+                color={conversationCompleted ? '#ffe48f' : '#5e4c2a'}
+                emissive={conversationCompleted ? '#ffbe4d' : '#000000'}
+                emissiveIntensity={conversationCompleted ? 1.8 : 0}
+                roughness={0.25}
+                metalness={0.85}
+              />
+            </mesh>
+            {/* Locked sliding barrier doors inside the archway until BOTH rooms are visited */}
+            <mesh
+              ref={barrierLeftRef}
+              position={[-0.78, 1.96, -0.05]}
+              onClick={(e) => {
+                if (!messageRoomUnlocked) {
+                  e.stopPropagation();
+                  onSelectWingDoor?.('letter');
+                }
+              }}
+            >
+              <boxGeometry args={[1.56, 3.92, 0.14]} />
+              <meshStandardMaterial color="#2a0712" roughness={0.5} metalness={0.28} />
+            </mesh>
+            <mesh
+              ref={barrierRightRef}
+              position={[0.78, 1.96, -0.05]}
+              onClick={(e) => {
+                if (!messageRoomUnlocked) {
+                  e.stopPropagation();
+                  onSelectWingDoor?.('letter');
+                }
+              }}
+            >
+              <boxGeometry args={[1.56, 3.92, 0.14]} />
+              <meshStandardMaterial color="#2a0712" roughness={0.5} metalness={0.28} />
+            </mesh>
+          </>
+        )}
+
         {/* Soft warm doorway glow spilling out into the aisle as a beckoning beacon */}
-        <pointLight position={[0, 2.8, 1.2]} color="#ffc872" intensity={3.2} distance={11} decay={1.8} />
+        <pointLight position={[0, 2.8, 1.2]} color="#ffc872" intensity={2.6} distance={11} decay={1.8} />
       </group>
+
+      {/* PHYSICAL SIDE DOORS RIGHT AT THE END OF THE GALLERY AISLE (BESIDE MEMORY #16!) */}
+      {showWingDoors && (
+        <>
+          {/* LEFT WALL: Vintage Cinema Door */}
+          <group
+            position={[-HALL_WIDTH / 2 + 0.12, 0, metrics.archwayZ - 2.35]}
+            rotation={[0, Math.PI / 2, 0]}
+            onClick={(e) => {
+              e.stopPropagation();
+              onSelectWingDoor?.('cinema');
+            }}
+          >
+            <mesh position={[0, 1.85, 0]}>
+              <boxGeometry args={[2.25, 3.7, 0.16]} />
+              <meshStandardMaterial color={cinemaCompleted ? '#f2d37a' : '#c9a230'} roughness={0.24} metalness={0.88} />
+            </mesh>
+            <mesh position={[0, 1.78, 0.08]}>
+              <boxGeometry args={[1.88, 3.44, 0.08]} />
+              <meshStandardMaterial color="#3c0c1b" roughness={0.56} />
+            </mesh>
+            <mesh position={[0, 4.18, 0.05]}>
+              <planeGeometry args={[2.35, 0.68]} />
+              <meshBasicMaterial map={cinemaSignTex} />
+            </mesh>
+          </group>
+
+          {/* RIGHT WALL: Messages / Conversation Archive Door */}
+          <group
+            position={[HALL_WIDTH / 2 - 0.12, 0, metrics.archwayZ - 2.35]}
+            rotation={[0, -Math.PI / 2, 0]}
+            onClick={(e) => {
+              e.stopPropagation();
+              onSelectWingDoor?.('conversation');
+            }}
+          >
+            <mesh position={[0, 1.85, 0]}>
+              <boxGeometry args={[2.25, 3.7, 0.16]} />
+              <meshStandardMaterial color={conversationCompleted ? '#f2d37a' : '#c9a230'} roughness={0.24} metalness={0.88} />
+            </mesh>
+            <mesh position={[0, 1.78, 0.08]}>
+              <boxGeometry args={[1.88, 3.44, 0.08]} />
+              <meshStandardMaterial color="#3c1b10" roughness={0.58} />
+            </mesh>
+            <mesh position={[0, 4.18, 0.05]}>
+              <planeGeometry args={[2.35, 0.68]} />
+              <meshBasicMaterial map={messagesSignTex} />
+            </mesh>
+          </group>
+        </>
+      )}
 
       {/* Center Bouquet Hall inlaid gold ring */}
       <mesh position={[0, 0.006, 2.0]} rotation={[-Math.PI / 2, 0, 0]}>

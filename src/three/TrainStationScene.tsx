@@ -64,7 +64,7 @@ export const TrainStationScene: React.FC<TrainStationSceneProps> = ({
   }, [active, memoryPhotoUrls]);
 
   const steamGeo = useMemo(() => {
-    const count = 110;
+    const count = 44;
     const pos = new Float32Array(count * 3);
     for (let i = 0; i < count; i++) {
       pos[i * 3] = -8 + Math.random() * 20;
@@ -81,8 +81,8 @@ export const TrainStationScene: React.FC<TrainStationSceneProps> = ({
   const workCol = useMemo(() => new THREE.Color(), []);
 
   const wheelXs = [-5.2, -3.6, 3.6, 5.2, 7.6, 9.2, 11.4];
-  const sleeperIndices = useMemo(() => Array.from({ length: 48 }, (_, i) => i), []);
-  const lampIndices = useMemo(() => Array.from({ length: 12 }, (_, i) => i), []);
+  const sleeperIndices = useMemo(() => Array.from({ length: 26 }, (_, i) => i), []);
+  const lampIndices = useMemo(() => Array.from({ length: 8 }, (_, i) => i), []);
 
   useFrame(({ clock }, delta) => {
     if (!active) return;

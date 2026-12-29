@@ -36,6 +36,7 @@ class ExperienceAudioEngine {
   private statusListeners = new Set<(state: { playing: boolean; muted: boolean; trackName: string | null }) => void>();
   private activeTrackName: string | null = null;
   private isPlaying = false;
+  private pausedForCinema = false;
 
   constructor() {
     this.deckA = this.createDeck();
@@ -166,6 +167,13 @@ class ExperienceAudioEngine {
   public async syncSceneAudio(bundle: ExperienceBundle, sceneId: SceneId) {
     this.configureFromBundle(bundle);
     if (!this.unlocked) return;
+
+    // Never restart or bleed background music while inside the Vintage Cinema
+    if (sceneId === 'cinema') return;
+    if (this.pausedForCinema) {
+      this.resumeAndFadeIn(1400);
+      return;
+    }
 
     if (!bundle.settings.music_enabled) {
       this.fadeOutAll();
@@ -301,6 +309,7 @@ class ExperienceAudioEngine {
     this.activeTrackUrl = null;
     this.startingTrackUrl = null;
     this.isPlaying = false;
+    this.pausedForCinema = false;
     const dur = customDurationMs ?? this.fadeOutMs;
     for (const el of [this.deckA, this.deckB]) {
       this.fadeTo(el, 0, dur, () => {
@@ -308,6 +317,48 @@ class ExperienceAudioEngine {
       });
     }
     this.emit();
+  }
+
+  // Smoothly fade background music out & PAUSE without losing playback position (used when entering Cinema)
+  public pauseAndFadeOut(durationMs = 1100) {
+    this.pausedForCinema = true;
+    const cur = this.getDeck(this.activeDeck);
+    const other = this.getDeck(this.activeDeck === 'A' ? 'B' : 'A');
+    this.clearFade(other);
+    other.pause();
+    other.volume = 0;
+    if (!cur.paused) {
+      this.fadeTo(cur, 0, durationMs, () => {
+        cur.pause();
+        this.isPlaying = false;
+        this.emit();
+      });
+    } else {
+      this.isPlaying = false;
+      this.emit();
+    }
+  }
+
+  // Resume background music right where it paused & smoothly fade it back in (used when exiting Cinema)
+  public resumeAndFadeIn(durationMs = 1400) {
+    if (!this.pausedForCinema) return;
+    this.pausedForCinema = false;
+    if (!this.unlocked || !this.musicEnabled) return;
+    const cur = this.getDeck(this.activeDeck);
+    if (!cur.src) return;
+    const targetVol = this.muted ? 0 : this.masterVolume;
+    cur.volume = 0;
+    void cur
+      .play()
+      .then(() => {
+        this.isPlaying = true;
+        this.fadeTo(cur, targetVol, durationMs);
+        this.emit();
+      })
+      .catch(() => {
+        this.isPlaying = false;
+        this.emit();
+      });
   }
 
   // Smoothly swells music up to its emotional peak during the shooting star & crane pullback

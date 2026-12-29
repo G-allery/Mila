@@ -44,13 +44,8 @@ export interface SceneChoreographyCallbacks {
   onModelError?: (who: 'mark' | 'milly', err: Error) => void;
   onSelectHubDoor?: (door: 'cinema' | 'conversation' | 'train') => void;
   onCinemaPhase?: (phase: string) => void;
-  onCinemaMovieStarted?: () => void;
-  onCinemaMovieProgress?: (sec: number) => void;
-  onCinemaMovieEnded?: () => void;
-  onCinemaMovieError?: (msg: string) => void;
   onOpenArchive?: () => void;
   onTrainPhase?: (phase: string) => void;
-  onTrainFade?: (blackOpacity: number) => void;
   onTrainComplete?: () => void;
 }
 
@@ -74,6 +69,8 @@ interface DirectorProps {
   cinemaMovieEndedNonce?: number;
   cinemaReplayNonce?: number;
   trainMemoryPhotoUrls?: string[];
+  trainBlackElRef?: React.MutableRefObject<HTMLDivElement | null>;
+  returnToGalleryEndNonce?: number;
 }
 
 const SceneDirector: React.FC<DirectorProps> = ({
@@ -96,6 +93,8 @@ const SceneDirector: React.FC<DirectorProps> = ({
   cinemaMovieEndedNonce = 0,
   cinemaReplayNonce = 0,
   trainMemoryPhotoUrls = [],
+  trainBlackElRef,
+  returnToGalleryEndNonce = 0,
 }) => {
   const { camera, scene: threeScene, gl } = useThree();
   const metrics = useMemo(() => getGalleryMetrics(photos.length), [photos.length]);
@@ -116,7 +115,7 @@ const SceneDirector: React.FC<DirectorProps> = ({
   const [activePhotoIndex, setActivePhotoIndex] = useState(-1);
   const [cinemaDoorsClosed, setCinemaDoorsClosed] = useState(false);
   const [cinemaMoviePlaying, setCinemaMoviePlaying] = useState(false);
-  const [cinemaFadeBlack, setCinemaFadeBlack] = useState(0);
+  const cinemaFadeMatRef = useRef<THREE.MeshBasicMaterial | null>(null);
   const cinemaLightsRef = useRef(1.0);
   const cinemaPhaseRef = useRef<string>('');
   const cinemaPostEndTimerRef = useRef<number>(-1);
@@ -313,7 +312,7 @@ const SceneDirector: React.FC<DirectorProps> = ({
     cinemaPostEndTimerRef.current = -1;
     setCinemaDoorsClosed(false);
     setCinemaMoviePlaying(false);
-    setCinemaFadeBlack(0);
+    if (cinemaFadeMatRef.current) cinemaFadeMatRef.current.opacity = 0;
     cinemaLightsRef.current = 1.0;
     trainPhaseRef.current = '';
     trainJourneyRef.current = 0;
@@ -471,7 +470,7 @@ const SceneDirector: React.FC<DirectorProps> = ({
   useEffect(() => {
     if (scene === 'cinema' && cinemaReplayNonce > 0) {
       cinemaPostEndTimerRef.current = -1;
-      setCinemaFadeBlack(0);
+      if (cinemaFadeMatRef.current) cinemaFadeMatRef.current.opacity = 0;
       cinemaLightsRef.current = 0.14;
       setMarkHeadYaw(0);
       setMillyHeadYaw(0);
@@ -482,6 +481,21 @@ const SceneDirector: React.FC<DirectorProps> = ({
       callbacks.onCinemaPhase?.('movie_replayed');
     }
   }, [cinemaReplayNonce, scene, callbacks]);
+
+  // When returning from Cinema or Messages Room back to the gallery, spawn Milly right beside the 2 side doors!
+  useEffect(() => {
+    if (scene === 'gallery' && returnToGalleryEndNonce > 0) {
+      const endZ = metrics.archwayZ - 4.2;
+      millyWalkPos.current.set(0.0, 0, endZ);
+      millyWalkYaw.current = 0;
+      markStrollPos.current.set(-1.05, 0, metrics.archwayZ - 1.55);
+      markWaitingAtDoorRef.current = true;
+      if (millyGroupRef.current) millyGroupRef.current.position.set(0.0, 0, endZ);
+      if (markGroupRef.current) markGroupRef.current.position.copy(markStrollPos.current);
+      setMarkAnim('idle');
+      setMillyAnim('idle');
+    }
+  }, [returnToGalleryEndNonce, scene, metrics.archwayZ]);
 
   // Pre-allocated color objects (zero GC per frame)
   const bgGalleryColor = useMemo(() => new THREE.Color('#21060f'), []);
@@ -581,41 +595,49 @@ const SceneDirector: React.FC<DirectorProps> = ({
       if (cinemaPostEndTimerRef.current >= 0) {
         cinemaPostEndTimerRef.current += dt;
         const p = cinemaPostEndTimerRef.current;
-        if (p < 1.6) {
-          setCinemaFadeBlack(THREE.MathUtils.clamp(p / 1.4, 0, 1));
+        if (p < 1.4) {
+          // Zero-setState direct material update (eliminates 60fps React lag!)
+          if (cinemaFadeMatRef.current) {
+            cinemaFadeMatRef.current.opacity = THREE.MathUtils.clamp(p / 1.2, 0, 1);
+          }
           cinemaLightsRef.current = THREE.MathUtils.lerp(cinemaLightsRef.current, 0.08, dt * 1.5);
           setMarkHeadYaw(0);
           setMillyHeadYaw(0);
-        } else if (p < 5.0) {
+        } else if (p < 4.8) {
+          // Shot 1 — Mark's POV: Milly turns RIGHT (-0.82) to look DIRECTLY into Mark's eyes!
           if (cinemaPhaseRef.current !== 'mark_pov') {
             cinemaPhaseRef.current = 'mark_pov';
+            setMarkHeadYaw(0.82);
+            setMillyHeadYaw(-0.82);
             callbacks.onCinemaPhase?.('mark_pov_started');
           }
-          camPosTarget.current.set(-0.56, 1.18, 0.36);
-          camLookTarget.current.set(0.58, 1.14, 0.38);
-          setMarkHeadYaw(0);
-          setMillyHeadYaw(0.85);
-        } else if (p < 8.4) {
+          camPosTarget.current.set(-0.56, 1.18, 0.34);
+          camLookTarget.current.set(0.58, 1.14, 0.36);
+        } else if (p < 8.2) {
+          // Shot 2 — Milly's POV: Mark turns LEFT (+0.82) to look DIRECTLY into Milly's eyes!
           if (cinemaPhaseRef.current !== 'milly_pov') {
             cinemaPhaseRef.current = 'milly_pov';
+            setMarkHeadYaw(0.82);
+            setMillyHeadYaw(-0.82);
             callbacks.onCinemaPhase?.('milly_pov_started');
           }
-          camPosTarget.current.set(0.56, 1.12, 0.36);
-          camLookTarget.current.set(-0.58, 1.16, 0.38);
-          setMillyHeadYaw(0);
-          setMarkHeadYaw(-0.85);
-        } else if (p < 10.6) {
+          camPosTarget.current.set(0.56, 1.14, 0.34);
+          camLookTarget.current.set(-0.58, 1.16, 0.36);
+        } else if (p < 10.4) {
+          // Shot 3 — Quiet return to 3rd person behind both (still glancing fondly toward each other)
           if (cinemaPhaseRef.current !== 'third_person') {
             cinemaPhaseRef.current = 'third_person';
+            setMarkHeadYaw(0.55);
+            setMillyHeadYaw(-0.55);
             callbacks.onCinemaPhase?.('third_person_restored');
           }
-          setMarkHeadYaw(0);
-          setMillyHeadYaw(0);
           camPosTarget.current.set(0, 2.05, -2.55);
           camLookTarget.current.set(0, 1.35, 3.0);
-        } else if (p < 12.8) {
+        } else if (p < 12.6) {
           if (cinemaPhaseRef.current !== 'stand_up') {
             cinemaPhaseRef.current = 'stand_up';
+            setMarkHeadYaw(0);
+            setMillyHeadYaw(0);
             setMarkAnim('idle');
             setMillyAnim('idle');
             setCinemaDoorsClosed(false);
@@ -666,23 +688,23 @@ const SceneDirector: React.FC<DirectorProps> = ({
 
     if (scene === 'train_station') {
       const s = sceneTimerRef.current;
-      // 0->3.4s: approach & open doors | 3.4->6.0s: board & sit | 6.0->21.5s: moving ride & memories
-      // 21.5->23.0s: fade to PURE BLACK and hold dark for 1.5s (23.0->24.5s) -> open on Sunrise/Sunset!
-      if (s < 3.4) {
+      // Snappy cinematic ride: 0->2.2s board, 2.2->4.2s (EXACTLY 2.0s moving ride!), 4.2->4.7s (0.5s fade to black!) -> open on sunset scene!
+      const blackEl = trainBlackElRef?.current;
+      if (s < 1.2) {
         if (trainPhaseRef.current !== 'approach') {
           trainPhaseRef.current = 'approach';
           setTrainDoorsOpen(true);
-          callbacks.onTrainFade?.(0);
+          if (blackEl) blackEl.style.opacity = '0';
           callbacks.onTrainPhase?.('doors_opened');
         }
-        const k = Math.min(1, s / 3.2);
-        markPosTarget.current.set(-0.68, 0, THREE.MathUtils.lerp(-2.2, 2.6, k));
-        millyPosTarget.current.set(0.68, 0, THREE.MathUtils.lerp(-2.2, 2.6, k));
+        const k = Math.min(1, s / 1.1);
+        markPosTarget.current.set(-0.68, 0, THREE.MathUtils.lerp(-2.2, 2.5, k));
+        millyPosTarget.current.set(0.68, 0, THREE.MathUtils.lerp(-2.2, 2.5, k));
         markRotTarget.current = 0;
         millyRotTarget.current = 0;
-        camPosTarget.current.set(-3.2 + k * 2.0, 2.3, -4.8);
+        camPosTarget.current.set(-2.8 + k * 1.6, 2.25, -4.6);
         camLookTarget.current.set(0, 1.8, 3.6);
-      } else if (s < 6.0) {
+      } else if (s < 2.2) {
         if (trainPhaseRef.current !== 'boarding') {
           trainPhaseRef.current = 'boarding';
           setMarkAnim('sit');
@@ -692,29 +714,26 @@ const SceneDirector: React.FC<DirectorProps> = ({
         }
         markPosTarget.current.set(-0.48, 0.35, 4.1);
         millyPosTarget.current.set(0.48, 0.35, 4.1);
-        camPosTarget.current.set(0, 2.15, 0.8);
+        camPosTarget.current.set(0, 2.1, 0.9);
         camLookTarget.current.set(0, 1.85, 6.2);
-      } else if (s < 21.8) {
+      } else if (s < 4.2) {
+        // EXACTLY 2 seconds moving ride!
         if (trainPhaseRef.current !== 'riding') {
           trainPhaseRef.current = 'riding';
           callbacks.onTrainPhase?.('departed');
         }
-        trainJourneyRef.current = THREE.MathUtils.clamp((s - 6.0) / 15.8, 0, 1);
-        camPosTarget.current.set(Math.sin(t * 0.4) * 0.25, 2.02, 1.25);
-        camLookTarget.current.set(1.2, 2.25, 12.0);
-        callbacks.onTrainFade?.(0);
-      } else if (s < 23.0) {
+        trainJourneyRef.current = THREE.MathUtils.clamp((s - 2.2) / 2.0, 0, 1);
+        camPosTarget.current.set(Math.sin(t * 0.6) * 0.2, 2.0, 1.2);
+        camLookTarget.current.set(1.4, 2.2, 12.0);
+        if (blackEl) blackEl.style.opacity = '0';
+      } else if (s < 4.7) {
+        // EXACTLY 0.5 seconds smooth fade into black (ZERO React setState — pure DOM opacity!)
         trainJourneyRef.current = 1;
-        callbacks.onTrainFade?.(THREE.MathUtils.clamp((s - 21.8) / 1.2, 0, 1));
-      } else if (s < 24.5) {
-        // Hold pure black for EXACTLY 1.5 seconds before opening on the sunrise/sunset scene
-        if (trainPhaseRef.current !== 'dark_hold') {
-          trainPhaseRef.current = 'dark_hold';
-          callbacks.onTrainPhase?.('arrived');
-        }
-        callbacks.onTrainFade?.(1);
+        if (blackEl) blackEl.style.opacity = String(THREE.MathUtils.clamp((s - 4.2) / 0.5, 0, 1));
       } else if (trainPhaseRef.current !== 'done') {
         trainPhaseRef.current = 'done';
+        if (blackEl) blackEl.style.opacity = '1';
+        callbacks.onTrainPhase?.('arrived');
         callbacks.onTrainComplete?.();
       }
     }
@@ -871,11 +890,8 @@ const SceneDirector: React.FC<DirectorProps> = ({
 
           const maxWallX = HALL_WIDTH / 2 - 0.72;
           millyWalkPos.current.x = THREE.MathUtils.clamp(millyWalkPos.current.x, -maxWallX, maxWallX);
-          millyWalkPos.current.z = THREE.MathUtils.clamp(
-            millyWalkPos.current.z,
-            1.2,
-            metrics.roomTriggerZ + 0.6
-          );
+          const maxZ = trainUnlocked ? metrics.roomTriggerZ + 0.6 : metrics.archwayZ - 0.88;
+          millyWalkPos.current.z = THREE.MathUtils.clamp(millyWalkPos.current.z, 1.2, maxZ);
 
           const targetYaw = Math.atan2(moveVec.current.x, moveVec.current.z);
           const diff = Math.atan2(
@@ -925,7 +941,7 @@ const SceneDirector: React.FC<DirectorProps> = ({
           callbacks.onActivePhotoChange?.(closestIdx, photo);
         }
 
-        if (t - lastProgressEmitRef.current > 0.1) {
+        if (t - lastProgressEmitRef.current > 0.16) {
           lastProgressEmitRef.current = t;
           const pct = THREE.MathUtils.clamp(
             (millyWalkPos.current.z - 3.8) / Math.max(1, metrics.roomTriggerZ - 3.8),
@@ -939,6 +955,7 @@ const SceneDirector: React.FC<DirectorProps> = ({
         if (
           sceneTimerRef.current > 0.35 &&
           millyWalkPos.current.z >= metrics.roomTriggerZ &&
+          trainUnlocked &&
           !enteredRoomRef.current
         ) {
           enteredRoomRef.current = true;
@@ -1134,6 +1151,15 @@ const SceneDirector: React.FC<DirectorProps> = ({
             fallbackTitle={fallbackGalleryTitle}
             isFinale={isFinale}
             isMobile={isMobile}
+            showWingDoors={scene === 'gallery' || scene === 'bouquet' || scene === 'opening'}
+            cinemaCompleted={cinemaCompleted}
+            conversationCompleted={conversationCompleted}
+            messageRoomUnlocked={trainUnlocked}
+            onSelectWingDoor={(door) => {
+              if (door === 'cinema') callbacks.onSelectHubDoor?.('cinema');
+              else if (door === 'conversation') callbacks.onSelectHubDoor?.('conversation');
+              else callbacks.onSelectHubDoor?.('train');
+            }}
             onSelectFrame={
               scene === 'gallery'
                 ? (slot) => {
@@ -1181,17 +1207,11 @@ const SceneDirector: React.FC<DirectorProps> = ({
 
       <VintageCinemaScene
         active={scene === 'cinema'}
-        videoUrl={cinemaConfig?.video_url || null}
         aspectRatio={cinemaConfig?.aspect_ratio || 1.778}
-        replayMovieNonce={cinemaReplayNonce}
-        onMovieStarted={() => callbacks.onCinemaMovieStarted?.()}
-        onMovieProgress={(sec) => callbacks.onCinemaMovieProgress?.(sec)}
-        onMovieEnded={() => callbacks.onCinemaMovieEnded?.()}
-        onMovieError={(msg) => callbacks.onCinemaMovieError?.(msg)}
         onLightsFactorRef={cinemaLightsRef}
+        fadeMeshMatRef={cinemaFadeMatRef}
         doorsClosed={cinemaDoorsClosed}
         moviePlaying={cinemaMoviePlaying}
-        fadeScreenBlack={cinemaFadeBlack}
       />
 
       <ConversationRoomScene
@@ -1266,6 +1286,8 @@ interface ExperienceCanvasProps {
   cinemaMovieEndedNonce?: number;
   cinemaReplayNonce?: number;
   trainMemoryPhotoUrls?: string[];
+  trainBlackElRef?: React.MutableRefObject<HTMLDivElement | null>;
+  returnToGalleryEndNonce?: number;
 }
 
 export const ExperienceCanvas: React.FC<ExperienceCanvasProps> = (props) => {
