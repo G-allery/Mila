@@ -44,8 +44,8 @@ function loadAnimatedGlb(url: string, onProgress?: (pct: number) => void) {
         gltf.scene.traverse((obj) => {
           if ((obj as THREE.Mesh).isMesh) {
             const mesh = obj as THREE.Mesh;
-            mesh.castShadow = true;
-            mesh.receiveShadow = true;
+            mesh.castShadow = false;
+            mesh.receiveShadow = false;
             mesh.frustumCulled = false;
             if (mesh.morphTargetDictionary && mesh.morphTargetInfluences) {
               morphMeshes.push(mesh);
@@ -85,6 +85,7 @@ function mapStateToClipName(
     case 'standUp':
       return has('StandUp') ? 'StandUp' : has('Idle') ? 'Idle' : null;
     case 'sit':
+      // Always keep Idle playing during 'sit' so arms, shoulders, hands & breathing stay 100% natural (NEVER T-pose!)
       return has('Idle') ? 'Idle' : clips[0]?.name || null;
     case 'receiveBouquet':
       return has('ReceiveBouquet') ? 'ReceiveBouquet' : has('Happy') ? 'Happy' : null;
@@ -104,6 +105,12 @@ function mapStateToClipName(
       return clips[0]?.name || null;
   }
 }
+
+// Verified target leg quaternions extracted directly from mark-animated.glb / milly-animated.glb
+// (Thighs angled cleanly forward, shins straight down — ZERO T-pose because arms come untouched from Idle!)
+const SIT_LEFT_UP_LEG = new THREE.Quaternion(0.058, 0.607, 0.79, -0.061).normalize();
+const SIT_RIGHT_UP_LEG = new THREE.Quaternion(0.058, -0.607, 0.79, 0.061).normalize();
+const SIT_KNEE_BEND = new THREE.Quaternion(-0.69, 0, 0, 0.72).normalize();
 
 export const CharacterActor: React.FC<CharacterActorProps> = ({
   url,
@@ -126,24 +133,34 @@ export const CharacterActor: React.FC<CharacterActorProps> = ({
   const clipsRef = useRef<THREE.AnimationClip[]>([]);
   const morphMeshesRef = useRef<THREE.Mesh[]>([]);
   const fallbackRigRef = useRef<CharacterRigController | null>(null);
+
+  // Direct references to the REAL SkinnedMesh skeleton bones (never duplicate empty nodes!)
+  const realBonesRef = useRef<{
+    hips: THREE.Bone | null;
+    hipsRestY: number;
+    hipsParentScaleY: number;
+    leftUpLeg: THREE.Bone | null;
+    rightUpLeg: THREE.Bone | null;
+    leftLeg: THREE.Bone | null;
+    rightLeg: THREE.Bone | null;
+    neck: THREE.Bone | null;
+    head: THREE.Bone | null;
+  }>({
+    hips: null,
+    hipsRestY: 0.95,
+    hipsParentScaleY: 1,
+    leftUpLeg: null,
+    rightUpLeg: null,
+    leftLeg: null,
+    rightLeg: null,
+    neck: null,
+    head: null,
+  });
+
   const headYawRef = useRef(0);
   const sitBlendRef = useRef(0);
-  const restPoseRef = useRef<
-    Map<
-      string,
-      {
-        bone: THREE.Object3D;
-        localQuat: THREE.Quaternion;
-        localPos: THREE.Vector3;
-        charQ: THREE.Quaternion;
-        charQInv: THREE.Quaternion;
-        parentScaleY: number;
-      }
-    >
-  >(new Map());
-  const tmpEuler = useRef(new THREE.Euler(0, 0, 0, 'YXZ'));
-  const tmpQ = useRef(new THREE.Quaternion());
-  const tmpQ2 = useRef(new THREE.Quaternion());
+  const yawQ = useRef(new THREE.Quaternion());
+  const yAxis = useRef(new THREE.Vector3(0, 1, 0));
 
   // Subtle facial expression state (blink, smile, surprise)
   const blinkTimerRef = useRef(0);
@@ -171,6 +188,34 @@ export const CharacterActor: React.FC<CharacterActorProps> = ({
           morphMeshesRef.current = morphMeshes;
           clipsRef.current = animations;
 
+          // Collect REAL skinned bones straight from SkinnedMesh.skeleton.bones!
+          const boneMap = new Map<string, THREE.Bone>();
+          scene.traverse((obj) => {
+            if ((obj as THREE.SkinnedMesh).isSkinnedMesh) {
+              const sk = (obj as THREE.SkinnedMesh).skeleton;
+              if (sk?.bones) {
+                for (const b of sk.bones) {
+                  const norm = b.name.replace(/^.*:/, '').replace(/[^a-zA-Z0-9]/g, '').toLowerCase();
+                  if (!boneMap.has(norm)) boneMap.set(norm, b);
+                }
+              }
+            }
+          });
+          const hips = boneMap.get('hips') || null;
+          const pScale = new THREE.Vector3(1, 1, 1);
+          hips?.parent?.getWorldScale(pScale);
+          realBonesRef.current = {
+            hips,
+            hipsRestY: hips ? hips.position.y : 0.95,
+            hipsParentScaleY: pScale.y || 1,
+            leftUpLeg: boneMap.get('leftupleg') || null,
+            rightUpLeg: boneMap.get('rightupleg') || null,
+            leftLeg: boneMap.get('leftleg') || null,
+            rightLeg: boneMap.get('rightleg') || null,
+            neck: boneMap.get('neck') || null,
+            head: boneMap.get('head') || null,
+          };
+
           const mixer = new THREE.AnimationMixer(scene);
           const actions = new Map<string, THREE.AnimationAction>();
           for (const clip of animations) {
@@ -193,44 +238,6 @@ export const CharacterActor: React.FC<CharacterActorProps> = ({
           mixerRef.current = mixer;
           actionsRef.current = actions;
           fallbackRigRef.current = null;
-
-          // Capture bone rest pose once so we can layer smooth seated posture & POV head turns
-          scene.updateMatrixWorld(true);
-          const rootWQ = new THREE.Quaternion();
-          scene.getWorldQuaternion(rootWQ);
-          const rootWQInv = rootWQ.clone().invert();
-          const restMap = new Map<
-            string,
-            {
-              bone: THREE.Object3D;
-              localQuat: THREE.Quaternion;
-              localPos: THREE.Vector3;
-              charQ: THREE.Quaternion;
-              charQInv: THREE.Quaternion;
-              parentScaleY: number;
-            }
-          >();
-          scene.traverse((obj) => {
-            if ((obj as THREE.Bone).isBone || obj.type === 'Bone') {
-              const norm = obj.name.replace(/^.*:/, '').replace(/[^a-zA-Z0-9]/g, '').toLowerCase();
-              if (!restMap.has(norm)) {
-                const wq = new THREE.Quaternion();
-                obj.getWorldQuaternion(wq);
-                const charQ = rootWQInv.clone().multiply(wq);
-                const pScale = new THREE.Vector3(1, 1, 1);
-                obj.parent?.getWorldScale(pScale);
-                restMap.set(norm, {
-                  bone: obj,
-                  localQuat: obj.quaternion.clone(),
-                  localPos: obj.position.clone(),
-                  charQ,
-                  charQInv: charQ.clone().invert(),
-                  parentScaleY: pScale.y || 1,
-                });
-              }
-            }
-          });
-          restPoseRef.current = restMap;
 
           // Start initial animation cleanly
           const initialName = mapStateToClipName(animStateRef.current, role, animations);
@@ -304,50 +311,34 @@ export const CharacterActor: React.FC<CharacterActorProps> = ({
     if (mixerRef.current) {
       mixerRef.current.update(dt);
 
-      // Smoothly layer seated posture & intimate POV head-turn on top of AnimationMixer
       const curState = animStateRef.current;
       const targetSit = curState === 'sit' ? 1 : 0;
-      sitBlendRef.current = THREE.MathUtils.lerp(sitBlendRef.current, targetSit, 1 - Math.exp(-dt * 3.8));
-      headYawRef.current = THREE.MathUtils.lerp(headYawRef.current, headYawTarget, 1 - Math.exp(-dt * 3.2));
+      sitBlendRef.current = THREE.MathUtils.lerp(sitBlendRef.current, targetSit, 1 - Math.exp(-dt * 4.2));
+      headYawRef.current = THREE.MathUtils.lerp(headYawRef.current, headYawTarget, 1 - Math.exp(-dt * 3.8));
 
-      const restMap = restPoseRef.current;
-      const applyBoneDelta = (key: string, rx: number, ry: number, rz: number, weight: number) => {
-        const info = restMap.get(key);
-        if (!info || weight <= 0.002) return;
-        tmpEuler.current.set(rx * weight, ry * weight, rz * weight, 'YXZ');
-        tmpQ.current.setFromEuler(tmpEuler.current);
-        tmpQ2.current.copy(info.charQInv).multiply(tmpQ.current).multiply(info.charQ);
-        tmpQ.current.copy(info.localQuat).multiply(tmpQ2.current);
-        info.bone.quaternion.slerp(tmpQ.current, weight);
-      };
-
+      const rb = realBonesRef.current;
       const sb = sitBlendRef.current;
-      if (sb > 0.004 && restMap.size > 0) {
-        const hips = restMap.get('hips');
-        if (hips) {
-          hips.bone.position.set(
-            hips.localPos.x,
-            hips.localPos.y - (0.42 * sb) / hips.parentScaleY,
-            hips.localPos.z
-          );
+      // Smoothly seat legs & drop hips ONLY — ARMS STAY 100% ON IDLE (never T-pose!)
+      if (sb > 0.005) {
+        if (rb.hips) {
+          rb.hips.position.y = rb.hipsRestY - (0.36 * sb) / rb.hipsParentScaleY;
         }
-        applyBoneDelta('spine', 0.06, 0, 0, sb);
-        applyBoneDelta('spine1', 0.03, 0, 0, sb);
-        applyBoneDelta('leftupleg', -1.42, 0.05, 0.04, sb);
-        applyBoneDelta('leftleg', 1.46, 0, 0, sb);
-        applyBoneDelta('leftfoot', -0.06, 0, 0, sb);
-        applyBoneDelta('rightupleg', -1.42, -0.05, -0.04, sb);
-        applyBoneDelta('rightleg', 1.46, 0, 0, sb);
-        applyBoneDelta('rightfoot', -0.06, 0, 0, sb);
-        applyBoneDelta('leftarm', -0.26, -0.35, -1.24, sb);
-        applyBoneDelta('leftforearm', -0.36, -0.5, 0.14, sb);
-        applyBoneDelta('rightarm', -0.26, 0.35, 1.24, sb);
-        applyBoneDelta('rightforearm', -0.36, 0.5, -0.14, sb);
+        if (rb.leftUpLeg) rb.leftUpLeg.quaternion.slerp(SIT_LEFT_UP_LEG, sb);
+        if (rb.rightUpLeg) rb.rightUpLeg.quaternion.slerp(SIT_RIGHT_UP_LEG, sb);
+        if (rb.leftLeg) rb.leftLeg.quaternion.slerp(SIT_KNEE_BEND, sb);
+        if (rb.rightLeg) rb.rightLeg.quaternion.slerp(SIT_KNEE_BEND, sb);
       }
 
-      if (Math.abs(headYawRef.current) > 0.005 && restMap.size > 0) {
-        applyBoneDelta('neck', 0, headYawRef.current * 0.28, 0, 1);
-        applyBoneDelta('head', 0, headYawRef.current * 0.72, 0, 1);
+      // Clean additive yaw rotation around Y axis on top of Idle's neck/head pose!
+      if (Math.abs(headYawRef.current) > 0.005) {
+        if (rb.neck) {
+          yawQ.current.setFromAxisAngle(yAxis.current, headYawRef.current * 0.28);
+          rb.neck.quaternion.premultiply(yawQ.current);
+        }
+        if (rb.head) {
+          yawQ.current.setFromAxisAngle(yAxis.current, headYawRef.current * 0.72);
+          rb.head.quaternion.premultiply(yawQ.current);
+        }
       }
 
       // Live facial morph animation (blinking, warm smile, surprise)
@@ -363,14 +354,13 @@ export const CharacterActor: React.FC<CharacterActorProps> = ({
             nextBlinkRef.current = 2.6 + Math.random() * 2.8;
           }
         }
-        const curState = animStateRef.current;
         const targetSmile =
           curState === 'happy' ||
           curState === 'celebrate' ||
           curState === 'sideHug' ||
           curState === 'receiveBouquet'
             ? 0.78
-            : curState === 'offerBouquet' || curState === 'walk' || curState === 'idle'
+            : curState === 'offerBouquet' || curState === 'walk' || curState === 'idle' || curState === 'sit'
             ? 0.34 + Math.sin(state.clock.elapsedTime * 0.7) * 0.06
             : 0.25;
         const targetSurprise = curState === 'surprised' ? 0.72 : 0;

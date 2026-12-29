@@ -56,6 +56,7 @@ export type VisitorEventType =
   | 'cinema_movie_paused'
   | 'cinema_movie_resumed'
   | 'cinema_movie_completed'
+  | 'cinema_movie_skipped_to_pov'
   | 'cinema_movie_replayed'
   | 'cinema_mark_pov_started'
   | 'cinema_mark_pov_completed'

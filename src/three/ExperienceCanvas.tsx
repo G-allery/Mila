@@ -29,7 +29,7 @@ import { AtriumHubScene } from './AtriumHubScene';
 import { VintageCinemaScene } from './VintageCinemaScene';
 import { ConversationRoomScene } from './ConversationRoomScene';
 import { TrainStationScene } from './TrainStationScene';
-import type { CinemaConfig } from '../types/expansion';
+import type { CinemaConfig, ConversationMessage } from '../types/expansion';
 
 export interface SceneChoreographyCallbacks {
   onBouquetStep?: (step: 'approach' | 'kneel' | 'receive' | 'stand' | 'done') => void;
@@ -69,8 +69,10 @@ interface DirectorProps {
   cinemaMovieEndedNonce?: number;
   cinemaReplayNonce?: number;
   trainMemoryPhotoUrls?: string[];
+  conversationMessages?: ConversationMessage[];
   trainBlackElRef?: React.MutableRefObject<HTMLDivElement | null>;
   returnToGalleryEndNonce?: number;
+  cinemaSkipToPovNonce?: number;
 }
 
 const SceneDirector: React.FC<DirectorProps> = ({
@@ -93,8 +95,10 @@ const SceneDirector: React.FC<DirectorProps> = ({
   cinemaMovieEndedNonce = 0,
   cinemaReplayNonce = 0,
   trainMemoryPhotoUrls = [],
+  conversationMessages = [],
   trainBlackElRef,
   returnToGalleryEndNonce = 0,
+  cinemaSkipToPovNonce = 0,
 }) => {
   const { camera, scene: threeScene, gl } = useThree();
   const metrics = useMemo(() => getGalleryMetrics(photos.length), [photos.length]);
@@ -119,6 +123,10 @@ const SceneDirector: React.FC<DirectorProps> = ({
   const cinemaLightsRef = useRef(1.0);
   const cinemaPhaseRef = useRef<string>('');
   const cinemaPostEndTimerRef = useRef<number>(-1);
+  const lastHandledMovieEndRef = useRef(0);
+  const lastHandledReplayRef = useRef(0);
+  const lastHandledSkipPovRef = useRef(0);
+  const lastHandledReturnGalleryRef = useRef(0);
   const trainJourneyRef = useRef(0);
   const trainPhaseRef = useRef<string>('');
   const [trainDoorsOpen, setTrainDoorsOpen] = useState(false);
@@ -278,7 +286,7 @@ const SceneDirector: React.FC<DirectorProps> = ({
     };
   }, [gl.domElement, scene, focusedFrameIndex, isMobile]);
 
-  // Explicitly clear every free-walk ref on Replay AND whenever entering gallery
+  // Explicitly clear every free-walk & nonce-tracking ref on Replay!
   useEffect(() => {
     millyWalkPos.current.set(0.42, 0, 3.8);
     millyWalkYaw.current = 0;
@@ -296,6 +304,14 @@ const SceneDirector: React.FC<DirectorProps> = ({
     draggingRef.current = false;
     walkInputRef.current.x = 0;
     walkInputRef.current.y = 0;
+    lastHandledMovieEndRef.current = cinemaMovieEndedNonce;
+    lastHandledReplayRef.current = cinemaReplayNonce;
+    lastHandledSkipPovRef.current = cinemaSkipToPovNonce;
+    lastHandledReturnGalleryRef.current = returnToGalleryEndNonce;
+    cinemaPostEndTimerRef.current = -1;
+    cinemaPhaseRef.current = '';
+    if (markGroupRef.current) markGroupRef.current.visible = true;
+    if (millyGroupRef.current) millyGroupRef.current.visible = true;
   }, [replayNonce, walkInputRef]);
 
   useEffect(() => {
@@ -339,12 +355,24 @@ const SceneDirector: React.FC<DirectorProps> = ({
       setBouquetVisible(false);
       setMarkAnim('walk');
       setMillyAnim('walk');
+      // Always snapshot current nonces on entry so stale values can NEVER auto-skip to the end!
+      lastHandledMovieEndRef.current = cinemaMovieEndedNonce;
+      lastHandledReplayRef.current = cinemaReplayNonce;
+      lastHandledSkipPovRef.current = cinemaSkipToPovNonce;
+      cinemaPostEndTimerRef.current = -1;
+      cinemaPhaseRef.current = '';
       markPosTarget.current.set(-0.58, 0, -5.8);
       millyPosTarget.current.set(0.58, 0, -5.8);
       markRotTarget.current = 0;
       millyRotTarget.current = 0;
-      if (markGroupRef.current) markGroupRef.current.position.set(-0.58, 0, -5.8);
-      if (millyGroupRef.current) millyGroupRef.current.position.set(0.58, 0, -5.8);
+      if (markGroupRef.current) {
+        markGroupRef.current.visible = true;
+        markGroupRef.current.position.set(-0.58, 0, -5.8);
+      }
+      if (millyGroupRef.current) {
+        millyGroupRef.current.visible = true;
+        millyGroupRef.current.position.set(0.58, 0, -5.8);
+      }
     } else if (scene === 'conversation_room') {
       setBouquetVisible(false);
       setMarkAnim('idle');
@@ -456,9 +484,14 @@ const SceneDirector: React.FC<DirectorProps> = ({
     }
   }, [focusedFrameIndex, frameSlots]);
 
-  // Trigger Cinema ending POV sequence right when the uploaded movie finishes
+  // Trigger Cinema ending POV sequence ONLY on a genuinely NEW movie-ended or skip event!
   useEffect(() => {
-    if (scene === 'cinema' && cinemaMovieEndedNonce > 0) {
+    if (
+      scene === 'cinema' &&
+      cinemaMovieEndedNonce > 0 &&
+      cinemaMovieEndedNonce !== lastHandledMovieEndRef.current
+    ) {
+      lastHandledMovieEndRef.current = cinemaMovieEndedNonce;
       setCinemaMoviePlaying(false);
       cinemaPostEndTimerRef.current = 0;
       cinemaPhaseRef.current = 'movie_ended';
@@ -466,9 +499,34 @@ const SceneDirector: React.FC<DirectorProps> = ({
     }
   }, [cinemaMovieEndedNonce, scene, callbacks]);
 
+  useEffect(() => {
+    if (
+      scene === 'cinema' &&
+      cinemaSkipToPovNonce > 0 &&
+      cinemaSkipToPovNonce !== lastHandledSkipPovRef.current
+    ) {
+      lastHandledSkipPovRef.current = cinemaSkipToPovNonce;
+      setCinemaMoviePlaying(false);
+      setMarkAnim('sit');
+      setMillyAnim('sit');
+      markPosTarget.current.set(-0.58, 0, 0.22);
+      millyPosTarget.current.set(0.58, 0, 0.22);
+      if (markGroupRef.current) markGroupRef.current.position.set(-0.58, 0, 0.22);
+      if (millyGroupRef.current) millyGroupRef.current.position.set(0.58, 0, 0.22);
+      cinemaPostEndTimerRef.current = 1.45; // jump straight to Mark POV looking at Milly!
+      cinemaPhaseRef.current = 'movie_ended';
+      callbacks.onCinemaPhase?.('movie_ended');
+    }
+  }, [cinemaSkipToPovNonce, scene, callbacks]);
+
   // Allow discreet movie replay without repeating the entrance walk!
   useEffect(() => {
-    if (scene === 'cinema' && cinemaReplayNonce > 0) {
+    if (
+      scene === 'cinema' &&
+      cinemaReplayNonce > 0 &&
+      cinemaReplayNonce !== lastHandledReplayRef.current
+    ) {
+      lastHandledReplayRef.current = cinemaReplayNonce;
       cinemaPostEndTimerRef.current = -1;
       if (cinemaFadeMatRef.current) cinemaFadeMatRef.current.opacity = 0;
       cinemaLightsRef.current = 0.14;
@@ -484,7 +542,12 @@ const SceneDirector: React.FC<DirectorProps> = ({
 
   // When returning from Cinema or Messages Room back to the gallery, spawn Milly right beside the 2 side doors!
   useEffect(() => {
-    if (scene === 'gallery' && returnToGalleryEndNonce > 0) {
+    if (
+      scene === 'gallery' &&
+      returnToGalleryEndNonce > 0 &&
+      returnToGalleryEndNonce !== lastHandledReturnGalleryRef.current
+    ) {
+      lastHandledReturnGalleryRef.current = returnToGalleryEndNonce;
       const endZ = metrics.archwayZ - 4.2;
       millyWalkPos.current.set(0.0, 0, endZ);
       millyWalkYaw.current = 0;
@@ -623,29 +686,17 @@ const SceneDirector: React.FC<DirectorProps> = ({
           }
           camPosTarget.current.set(0.56, 1.14, 0.34);
           camLookTarget.current.set(-0.58, 1.16, 0.36);
-        } else if (p < 10.4) {
-          // Shot 3 — Quiet return to 3rd person behind both (still glancing fondly toward each other)
-          if (cinemaPhaseRef.current !== 'third_person') {
-            cinemaPhaseRef.current = 'third_person';
-            setMarkHeadYaw(0.55);
-            setMillyHeadYaw(-0.55);
-            callbacks.onCinemaPhase?.('third_person_restored');
+        } else if (p < 10.6) {
+          // Fade smoothly to black AFTER they look at each other — NO awkward standing up!
+          if (cinemaPhaseRef.current !== 'fade_exit') {
+            cinemaPhaseRef.current = 'fade_exit';
+            setMarkHeadYaw(0.58);
+            setMillyHeadYaw(-0.58);
           }
-          camPosTarget.current.set(0, 2.05, -2.55);
-          camLookTarget.current.set(0, 1.35, 3.0);
-        } else if (p < 12.6) {
-          if (cinemaPhaseRef.current !== 'stand_up') {
-            cinemaPhaseRef.current = 'stand_up';
-            setMarkHeadYaw(0);
-            setMillyHeadYaw(0);
-            setMarkAnim('idle');
-            setMillyAnim('idle');
-            setCinemaDoorsClosed(false);
-            callbacks.onCinemaPhase?.('stood_up');
+          const b = THREE.MathUtils.clamp((p - 8.2) / 1.4, 0, 1);
+          if (trainBlackElRef?.current) {
+            trainBlackElRef.current.style.opacity = String(b);
           }
-          cinemaLightsRef.current = THREE.MathUtils.lerp(cinemaLightsRef.current, 0.92, dt * 1.4);
-          camPosTarget.current.set(0, 2.25, -3.4);
-          camLookTarget.current.set(0, 1.4, 2.2);
         } else if (cinemaPhaseRef.current !== 'completed') {
           cinemaPhaseRef.current = 'completed';
           callbacks.onCinemaPhase?.('completed');
@@ -1216,6 +1267,7 @@ const SceneDirector: React.FC<DirectorProps> = ({
 
       <ConversationRoomScene
         active={scene === 'conversation_room'}
+        messages={conversationMessages}
         onOpenArchive={() => callbacks.onOpenArchive?.()}
       />
 
@@ -1286,8 +1338,10 @@ interface ExperienceCanvasProps {
   cinemaMovieEndedNonce?: number;
   cinemaReplayNonce?: number;
   trainMemoryPhotoUrls?: string[];
+  conversationMessages?: ConversationMessage[];
   trainBlackElRef?: React.MutableRefObject<HTMLDivElement | null>;
   returnToGalleryEndNonce?: number;
+  cinemaSkipToPovNonce?: number;
 }
 
 export const ExperienceCanvas: React.FC<ExperienceCanvasProps> = (props) => {
