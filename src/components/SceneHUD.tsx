@@ -4,11 +4,12 @@ import type { ExperienceBundle, GalleryPhoto, SceneId } from '../types/cms';
 import type { GalleryFrameSlot } from '../three/GalleryEnvironment';
 import { FINALE_TIMELINE } from '../three/SunsetFinaleScene';
 import { CatCharacter2D, type CatMood } from '../three/CatCharacter2D';
+import { analyticsTracker } from '../lib/analyticsTracker';
 
 interface SceneHUDProps {
   scene: SceneId;
   bundle: ExperienceBundle;
-  bouquetStep: 'approach' | 'kneel' | 'receive' | 'done';
+  bouquetStep: 'approach' | 'kneel' | 'receive' | 'stand' | 'done';
   galleryIntroVisible: boolean;
   activePhoto: GalleryPhoto | null;
   activePhotoIndex: number;
@@ -408,7 +409,10 @@ export const SceneHUD: React.FC<SceneHUDProps> = ({
           <div className="mt-3 h-px w-12 bg-gold-400/40" />
           <button
             type="button"
-            onClick={() => setLetterAnimKey((k) => k + 1)}
+            onClick={() => {
+              analyticsTracker.trackSectionReplay('Letter reveal');
+              setLetterAnimKey((k) => k + 1);
+            }}
             className="mt-3 flex items-center gap-1.5 text-[11px] font-medium text-cream-200/80 transition hover:text-gold-200"
           >
             <RotateCcw className="h-3 w-3" />
@@ -475,7 +479,10 @@ export const SceneHUD: React.FC<SceneHUDProps> = ({
           <div className="relative z-10 flex items-center justify-between gap-3 border-t border-gold-500/35 pt-3">
             <button
               type="button"
-              onClick={() => setLetterAnimKey((k) => k + 1)}
+              onClick={() => {
+                analyticsTracker.trackSectionReplay('Letter reveal');
+                setLetterAnimKey((k) => k + 1);
+              }}
               className="inline-flex items-center gap-1.5 rounded-full border border-burgundy-700/30 px-3 py-1.5 text-xs font-medium text-burgundy-800 transition hover:bg-burgundy-700/10 md:hidden"
             >
               <RotateCcw className="h-3.5 w-3.5" />

@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import {
+  BarChart3,
   CheckCircle2,
   ExternalLink,
   FileText,
@@ -22,11 +23,13 @@ import { GalleryManager } from './GalleryManager';
 import { LettersManager } from './LettersManager';
 import { MusicManager } from './MusicManager';
 import { SettingsManager } from './SettingsManager';
+import { VisitorAnalytics } from './analytics/VisitorAnalytics';
 
-type AdminTab = 'overview' | 'texts' | 'gallery' | 'letters' | 'music' | 'settings';
+type AdminTab = 'overview' | 'analytics' | 'texts' | 'gallery' | 'letters' | 'music' | 'settings';
 
 const NAV_ITEMS: { id: AdminTab; label: string; icon: React.FC<{ className?: string }> }[] = [
   { id: 'overview', label: 'Overview', icon: LayoutDashboard },
+  { id: 'analytics', label: 'Visitor Analytics', icon: BarChart3 },
   { id: 'texts', label: 'Texts', icon: Type },
   { id: 'gallery', label: 'Gallery', icon: ImageIcon },
   { id: 'letters', label: 'Letters', icon: FileText },
@@ -199,6 +202,7 @@ export const AdminApp: React.FC = () => {
             {activeTab === 'overview' && (
               <AdminOverview onNavigate={setActiveTab} onNotify={notify} />
             )}
+            {activeTab === 'analytics' && <VisitorAnalytics onNotify={notify} />}
             {activeTab === 'texts' && <TextsManager onNotify={notify} />}
             {activeTab === 'gallery' && <GalleryManager onNotify={notify} />}
             {activeTab === 'letters' && <LettersManager onNotify={notify} />}

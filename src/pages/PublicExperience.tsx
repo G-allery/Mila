@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowRight, Lock, Maximize, Minimize, RefreshCw } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { audioEngine } from '../lib/audioEngine';
+import { analyticsTracker } from '../lib/analyticsTracker';
 import { loadExperienceBundle } from '../lib/repository';
 import { useOrientation } from '../lib/useOrientation';
 import type { ExperienceBundle, GalleryPhoto, SceneId } from '../types/cms';
@@ -71,7 +72,7 @@ export const PublicExperience: React.FC<PublicExperienceProps> = ({ draftPreview
   const [isFullscreen, setIsFullscreen] = useState(false);
 
   // Choreography HUD state
-  const [bouquetStep, setBouquetStep] = useState<'approach' | 'kneel' | 'receive' | 'done'>('approach');
+  const [bouquetStep, setBouquetStep] = useState<'approach' | 'kneel' | 'receive' | 'stand' | 'done'>('approach');
   const [galleryIntroVisible, setGalleryIntroVisible] = useState(false);
   const [activePhoto, setActivePhoto] = useState<GalleryPhoto | null>(null);
   const [activePhotoIndex, setActivePhotoIndex] = useState(-1);
@@ -104,6 +105,13 @@ export const PublicExperience: React.FC<PublicExperienceProps> = ({ draftPreview
       setBundle(data);
       document.title = data.settings.experience_title;
       audioEngine.configureFromBundle(data);
+      const totalF = Math.max(MIN_PICTURE_FRAMES, data.photos.length);
+      analyticsTracker.init({
+        draftPreview,
+        totalFrames: totalF,
+        lockedFrameNumber: getSecretFrameIndex(data.photos.length) + 1,
+      });
+      analyticsTracker.setFrameConfig(totalF, getSecretFrameIndex(data.photos.length) + 1);
       setLoadProgress((p) => Math.max(p, 48));
     });
 
@@ -140,7 +148,9 @@ export const PublicExperience: React.FC<PublicExperienceProps> = ({ draftPreview
   useEffect(() => {
     const onFs = () => {
       const doc = document as Document & { webkitFullscreenElement?: Element };
-      setIsFullscreen(Boolean(document.fullscreenElement || doc.webkitFullscreenElement));
+      const fs = Boolean(document.fullscreenElement || doc.webkitFullscreenElement);
+      setIsFullscreen(fs);
+      analyticsTracker.trackFullscreenChange(fs);
     };
     document.addEventListener('fullscreenchange', onFs);
     document.addEventListener('webkitfullscreenchange', onFs);
@@ -194,9 +204,10 @@ export const PublicExperience: React.FC<PublicExperienceProps> = ({ draftPreview
     setLoadProgress(realPct);
   }, [modelsLoaded, modelProgress, bundle]);
 
-  // Sync audio when scene transitions
+  // Sync audio + analytics when scene transitions
   useEffect(() => {
     if (!bundle) return;
+    analyticsTracker.trackSceneChange(scene);
     if (scene === 'final') {
       setFinaleTime(0);
       finaleAudioPeakFiredRef.current = false;
@@ -207,15 +218,31 @@ export const PublicExperience: React.FC<PublicExperienceProps> = ({ draftPreview
     }
   }, [scene, bundle]);
 
+  // Track frame focus open/close durations dynamically for every frame in the aisle
+  useEffect(() => {
+    if (!bundle) return;
+    if (focusedFrameIndex === null) {
+      analyticsTracker.closeActiveFrame();
+      return;
+    }
+    const secretIdx = getSecretFrameIndex(bundle.photos.length);
+    const isLockedFrame = focusedFrameIndex === secretIdx;
+    const photo = bundle.photos[focusedFrameIndex];
+    const title = isLockedFrame && !secretUnlocked
+      ? `Memory #${focusedFrameIndex + 1} (Locked)`
+      : photo?.title || `Memory #${focusedFrameIndex + 1}`;
+    analyticsTracker.trackFrameOpen(focusedFrameIndex + 1, title, isLockedFrame);
+  }, [focusedFrameIndex, bundle, secretUnlocked]);
+
   // Auto-advance timers for Bouquet -> Gallery and YES -> Letter
   useEffect(() => {
     clearTimers();
     if (scene === 'bouquet') {
       timersRef.current.push(
-        window.setTimeout(() => audioEngine.playSfx('bouquet'), 2200)
+        window.setTimeout(() => audioEngine.playSfx('bouquet'), 2400)
       );
       timersRef.current.push(
-        window.setTimeout(() => setScene('gallery'), 11500)
+        window.setTimeout(() => setScene('gallery'), 13800)
       );
     } else if (scene === 'yes') {
       timersRef.current.push(
@@ -231,6 +258,7 @@ export const PublicExperience: React.FC<PublicExperienceProps> = ({ draftPreview
   const handleStartExperience = useCallback(() => {
     audioEngine.unlock();
     audioEngine.playSfx('button_click');
+    analyticsTracker.markExperienceStarted();
     // Request immersive fullscreen on phones to hide the browser URL bar!
     void enterFullscreen();
     if (bundle) {
@@ -267,6 +295,7 @@ export const PublicExperience: React.FC<PublicExperienceProps> = ({ draftPreview
 
   const handleReplayExperience = useCallback(() => {
     audioEngine.playSfx('button_click');
+    analyticsTracker.trackFullReplay();
     clearTimers();
     setNoCount(0);
     setActivePhoto(null);
@@ -302,7 +331,7 @@ export const PublicExperience: React.FC<PublicExperienceProps> = ({ draftPreview
 
   const callbacks = useMemo(
     () => ({
-      onBouquetStep: (step: 'approach' | 'kneel' | 'receive' | 'done') => setBouquetStep(step),
+      onBouquetStep: (step: 'approach' | 'kneel' | 'receive' | 'stand' | 'done') => setBouquetStep(step),
       onActivePhotoChange: (idx: number, photo: GalleryPhoto | null) => {
         setActivePhotoIndex(idx);
         setActivePhoto(photo);
@@ -395,6 +424,7 @@ export const PublicExperience: React.FC<PublicExperienceProps> = ({ draftPreview
             secretUnlocked={secretUnlocked}
             onRequestUnlockSecret={() => {
               audioEngine.playSfx('button_click');
+              analyticsTracker.trackPinPromptOpened(getSecretFrameIndex(bundle.photos.length) + 1);
               setShowPinVault(true);
             }}
           />
@@ -471,6 +501,12 @@ export const PublicExperience: React.FC<PublicExperienceProps> = ({ draftPreview
         frameNumber={getSecretFrameIndex(bundle?.photos.length ?? 0) + 1}
         hint={SECRET_FRAME_HINT}
         correctPin={SECRET_FRAME_PIN}
+        onAttempt={(isCorrect) => {
+          analyticsTracker.trackPinAttempt(
+            getSecretFrameIndex(bundle?.photos.length ?? 0) + 1,
+            isCorrect
+          );
+        }}
         onUnlock={() => {
           audioEngine.playSfx('yes_celebration');
           setSecretUnlocked(true);
@@ -501,6 +537,7 @@ export const PublicExperience: React.FC<PublicExperienceProps> = ({ draftPreview
               const target = (focusedFrameIndex - 1 + totalFrameSlots) % totalFrameSlots;
               const secretIdx = getSecretFrameIndex(bundle.photos.length);
               if (target === secretIdx && !secretUnlocked) {
+                analyticsTracker.trackPinPromptOpened(secretIdx + 1);
                 setShowPinVault(true);
               } else {
                 setFocusedFrameIndex(target);
@@ -512,6 +549,7 @@ export const PublicExperience: React.FC<PublicExperienceProps> = ({ draftPreview
               const target = (focusedFrameIndex + 1) % totalFrameSlots;
               const secretIdx = getSecretFrameIndex(bundle.photos.length);
               if (target === secretIdx && !secretUnlocked) {
+                analyticsTracker.trackPinPromptOpened(secretIdx + 1);
                 setShowPinVault(true);
               } else {
                 setFocusedFrameIndex(target);

@@ -80,7 +80,9 @@ function mapStateToClipName(
       return has('Walk') ? 'Walk' : has('StartWalking') ? 'StartWalking' : null;
     case 'kneel':
     case 'offerBouquet':
-      return has('KneelOfferBouquet') ? 'KneelOfferBouquet' : has('Idle') ? 'Idle' : null;
+      return has('KneelDown') ? 'KneelDown' : has('KneelOfferBouquet') ? 'KneelOfferBouquet' : has('Idle') ? 'Idle' : null;
+    case 'standUp':
+      return has('StandUp') ? 'StandUp' : has('Idle') ? 'Idle' : null;
     case 'receiveBouquet':
       return has('ReceiveBouquet') ? 'ReceiveBouquet' : has('Happy') ? 'Happy' : null;
     case 'happy':
@@ -153,6 +155,8 @@ export const CharacterActor: React.FC<CharacterActorProps> = ({
             const action = mixer.clipAction(clip);
             const isOneShot =
               clip.name === 'SideHug' ||
+              clip.name === 'KneelDown' ||
+              clip.name === 'StandUp' ||
               clip.name === 'KneelOfferBouquet' ||
               clip.name === 'ReceiveBouquet';
             if (isOneShot) {

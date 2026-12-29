@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Volume2, VolumeX } from 'lucide-react';
 import { audioEngine } from '../lib/audioEngine';
+import { analyticsTracker } from '../lib/analyticsTracker';
 
 interface AudioControlProps {
   onLabel: string;
@@ -22,7 +23,10 @@ export const AudioControl: React.FC<AudioControlProps> = ({ onLabel, offLabel, e
       type="button"
       onClick={() => {
         audioEngine.unlock();
+        const willMute = !status.muted;
         audioEngine.toggleMute();
+        if (willMute) analyticsTracker.trackMusicPause();
+        else analyticsTracker.trackMusicPlay(status.trackName);
       }}
       aria-label={status.muted ? offLabel : onLabel}
       className="pointer-events-auto flex items-center gap-2 rounded-full border border-gold-400/40 bg-burgundy-950/70 px-3.5 py-2 text-xs font-medium tracking-wide text-cream-100 shadow-lg backdrop-blur-md transition hover:border-gold-300/70 hover:bg-burgundy-900/80 active:scale-95"

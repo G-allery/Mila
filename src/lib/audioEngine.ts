@@ -13,6 +13,7 @@ import type {
   SoundEffect,
   SoundEffectKey,
 } from '../types/cms';
+import { analyticsTracker } from './analyticsTracker';
 
 class ExperienceAudioEngine {
   private unlocked = false;
@@ -113,6 +114,7 @@ class ExperienceAudioEngine {
 
   public setMasterVolume(volume: number) {
     this.masterVolume = clamp01(volume);
+    analyticsTracker.trackVolumeChange(this.masterVolume);
     this.applyActiveVolume();
     this.emit();
   }
@@ -282,6 +284,7 @@ class ExperienceAudioEngine {
       this.isPlaying = true;
       this.startingTrackUrl = null;
       this.fadeTo(incoming, effectiveVol, this.fadeInMs);
+      if (!this.muted) analyticsTracker.trackMusicPlay(targetTrack.name);
     } catch (err) {
       if (myToken === this.transitionToken) {
         console.warn('[Audio] Failed to start music track:', err);

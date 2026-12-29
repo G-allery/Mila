@@ -6,6 +6,7 @@ interface PinVaultModalProps {
   frameNumber: number;
   hint: string;
   correctPin: string;
+  onAttempt?: (isCorrect: boolean) => void;
   onUnlock: () => void;
   onClose: () => void;
 }
@@ -15,6 +16,7 @@ export const PinVaultModal: React.FC<PinVaultModalProps> = ({
   frameNumber,
   hint,
   correctPin,
+  onAttempt,
   onUnlock,
   onClose,
 }) => {
@@ -35,7 +37,10 @@ export const PinVaultModal: React.FC<PinVaultModalProps> = ({
       setDigits(next);
       setStatus('idle');
       if (next.length === 4) {
-        if (next === correctPin) {
+        const isCorrect = next === correctPin;
+        // SECURITY: Only boolean result is sent to analytics — NEVER the PIN input itself!
+        onAttempt?.(isCorrect);
+        if (isCorrect) {
           setStatus('success');
           window.setTimeout(() => {
             onUnlock();
@@ -49,7 +54,7 @@ export const PinVaultModal: React.FC<PinVaultModalProps> = ({
         }
       }
     },
-    [digits, correctPin, onUnlock, status]
+    [digits, correctPin, onAttempt, onUnlock, status]
   );
 
   const handleBackspace = useCallback(() => {

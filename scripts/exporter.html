@@ -219,9 +219,11 @@
         times.push((i / (frameCount - 1)) * dur);
       }
 
-      // Play source clip on mixer to sample exact evaluated local quaternions/positions
+      // Play source clip on mixer with LoopOnce + clamp so the final frame NEVER wraps back to t=0!
       const mixer = new THREE.AnimationMixer(srcFbx);
       const action = mixer.clipAction(srcClip);
+      action.setLoop(THREE.LoopOnce, 1);
+      action.clampWhenFinished = true;
       action.play();
 
       const trackedBones = [];
@@ -243,8 +245,8 @@
       const minFootYs = [];
 
       for (let f = 0; f < frameCount; f++) {
-        const sampleT = trimStart + times[f];
-        mixer.setTime(sampleT);
+        const sampleT = Math.min(srcClip.duration - 0.0005, trimStart + times[f]);
+        mixer.setTime(Math.max(0, sampleT));
         srcFbx.updateMatrixWorld(true);
 
         if (f === 0) {
@@ -424,7 +426,7 @@
     const ARM_DOWN_L = -1.42;
     const ARM_DOWN_R = 1.42;
 
-    function buildCharacterClips(role, srcStartWalkFbx, srcStartWalkClip, srcLoopWalkFbx, srcLoopWalkClip, wrapper, rest) {
+    function buildCharacterClips(role, srcStartWalkFbx, srcStartWalkClip, srcLoopWalkFbx, srcLoopWalkClip, srcKneelFbx, srcKneelClip, srcStandFbx, srcStandClip, wrapper, rest) {
       const clips = [];
 
       // 1. Retargeted Mixamo full "StartWalking" clip (in-place)
@@ -466,8 +468,26 @@
         };
       }));
 
-      // 4. Bouquet presentation (Mark kneels FLUSH on floor & offers; Milly receives warmly)
+      // 4. Bouquet presentation (Mark uses real Mixamo Kneeling Down & Crouch To Stand; Milly receives warmly)
       if (role === 'mark') {
+        if (srcKneelFbx && srcKneelClip) {
+          clips.push(retargetMixamoWalk(srcKneelFbx, srcKneelClip, wrapper, rest, {
+            clipName: 'KneelDown',
+            trimStart: 0,
+            trimEnd: srcKneelClip.duration,
+            inPlace: true,
+            groundAdjust: true,
+          }));
+        }
+        if (srcStandFbx && srcStandClip) {
+          clips.push(retargetMixamoWalk(srcStandFbx, srcStandClip, wrapper, rest, {
+            clipName: 'StandUp',
+            trimStart: 0,
+            trimEnd: srcStandClip.duration,
+            inPlace: true,
+            groundAdjust: true,
+          }));
+        }
         clips.push(buildKeyframedClip('KneelOfferBouquet', 4.0, 24, rest, (t) => {
           const p = smooth(t / 1.4);
           return {
@@ -659,19 +679,27 @@
       try {
         await log('Loading FBX assets (mark.fbx, milly.fbx, Start Walking.fbx)...');
         const loader = new FBXLoader();
-        const [markRaw, millyRaw, startWalkRaw, loopWalkRaw] = await Promise.all([
+        const [markRaw, millyRaw, startWalkRaw, loopWalkRaw, kneelRaw, standRaw] = await Promise.all([
           loader.loadAsync('/avatars/avatar%20boy/mark.fbx'),
           loader.loadAsync('/avatars/avatar%20girl/milly.fbx'),
           loader.loadAsync('/avatars/Start%20Walking.fbx'),
           loader.loadAsync('/avatars/Walking.fbx'),
+          loader.loadAsync('/avatars/Kneeling%20and%20standing/Kneeling%20Down.fbx'),
+          loader.loadAsync('/avatars/Kneeling%20and%20standing/Crouch%20To%20Stand.fbx'),
         ]);
 
         const srcWalkClip = startWalkRaw.animations[0];
         if (!srcWalkClip) throw new Error('Start Walking.fbx contained no animations!');
         const srcLoopWalkClip = loopWalkRaw.animations[0];
         if (!srcLoopWalkClip) throw new Error('Walking.fbx contained no animations!');
+        const srcKneelClip = kneelRaw.animations[0];
+        if (!srcKneelClip) throw new Error('Kneeling Down.fbx contained no animations!');
+        const srcStandClip = standRaw.animations[0];
+        if (!srcStandClip) throw new Error('Crouch To Stand.fbx contained no animations!');
         await log(`Loaded Start Walking clip: "${srcWalkClip.name}" duration=${srcWalkClip.duration.toFixed(3)}s tracks=${srcWalkClip.tracks.length}`);
         await log(`Loaded Looping Walking clip: "${srcLoopWalkClip.name}" duration=${srcLoopWalkClip.duration.toFixed(3)}s tracks=${srcLoopWalkClip.tracks.length}`);
+        await log(`Loaded Kneeling Down clip: "${srcKneelClip.name}" duration=${srcKneelClip.duration.toFixed(3)}s tracks=${srcKneelClip.tracks.length}`);
+        await log(`Loaded Crouch To Stand clip: "${srcStandClip.name}" duration=${srcStandClip.duration.toFixed(3)}s tracks=${srcStandClip.tracks.length}`);
 
         // Measure whether Walking.fbx is already in-place or has root motion
         const hipPosTrack = srcLoopWalkClip.tracks.find((tr) => /hips\.position$/i.test(tr.name));
@@ -698,8 +726,8 @@
         await log(`Captured bones -> Mark: ${markRest.size} bones, Milly: ${millyRest.size} bones`);
 
         // Build & retarget ALL animation clips onto exact skeletons
-        const markClips = buildCharacterClips('mark', startWalkRaw.clone(true), srcWalkClip, loopWalkRaw.clone(true), srcLoopWalkClip, markNorm.wrapper, markRest);
-        const millyClips = buildCharacterClips('milly', startWalkRaw.clone(true), srcWalkClip, loopWalkRaw.clone(true), srcLoopWalkClip, millyNorm.wrapper, millyRest);
+        const markClips = buildCharacterClips('mark', startWalkRaw.clone(true), srcWalkClip, loopWalkRaw.clone(true), srcLoopWalkClip, kneelRaw.clone(true), srcKneelClip, standRaw.clone(true), srcStandClip, markNorm.wrapper, markRest);
+        const millyClips = buildCharacterClips('milly', startWalkRaw.clone(true), srcWalkClip, loopWalkRaw.clone(true), srcLoopWalkClip, null, null, null, null, millyNorm.wrapper, millyRest);
 
         // Reset to clean rest pose before exporting GLB
         applyRestPose(markRest);
@@ -791,18 +819,27 @@
         cam.lookAt(0, 1.28, 0);
         await captureQC(renderer, qcScene, cam, 'qc_6_sidehug_34.png');
 
-        // QC 4: Bouquet Kneel / Receive
+        // QC 4: Bouquet Kneel Down (real Mixamo) & Stand Up check
         mMix.stopAllAction(); fMix.stopAllAction();
         markQC.position.set(-0.42, 0, 0);
         millyQC.position.set(0.42, 0, 0);
         markQC.rotation.y = Math.PI * 0.42;
         millyQC.rotation.y = -Math.PI * 0.42;
-        mMix.clipAction(findClip(markGltf, 'KneelOfferBouquet')).play();
+        const kneelAct = mMix.clipAction(findClip(markGltf, 'KneelDown') || findClip(markGltf, 'KneelOfferBouquet'));
+        kneelAct.setLoop(THREE.LoopOnce, 1); kneelAct.clampWhenFinished = true; kneelAct.play();
         fMix.clipAction(findClip(millyGltf, 'ReceiveBouquet')).play();
-        mMix.setTime(3.0); fMix.setTime(3.0);
+        mMix.setTime(kneelAct.getClip().duration - 0.05); fMix.setTime(3.0);
         cam.position.set(0, 1.25, 2.9);
         cam.lookAt(0, 0.9, 0);
         await captureQC(renderer, qcScene, cam, 'qc_7_bouquet_pose.png');
+
+        mMix.stopAllAction();
+        const standAct = mMix.clipAction(findClip(markGltf, 'StandUp'));
+        if (standAct) {
+          standAct.setLoop(THREE.LoopOnce, 1); standAct.clampWhenFinished = true; standAct.play();
+          mMix.setTime(standAct.getClip().duration * 0.5);
+          await captureQC(renderer, qcScene, cam, 'qc_8_standup_mid.png');
+        }
 
         // Gather automated QC report
         const summarize = (gltf) => {

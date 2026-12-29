@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import {
+  BarChart3,
   CheckCircle2,
   ExternalLink,
   Eye,
@@ -14,7 +15,7 @@ import { Link } from 'react-router-dom';
 import { getDashboardStats, publishAllTexts } from '../../lib/repository';
 import type { DashboardStats } from '../../types/cms';
 
-type AdminTab = 'overview' | 'texts' | 'gallery' | 'letters' | 'music' | 'settings';
+type AdminTab = 'overview' | 'analytics' | 'texts' | 'gallery' | 'letters' | 'music' | 'settings';
 
 interface AdminOverviewProps {
   onNavigate: (tab: AdminTab) => void;
@@ -161,7 +162,7 @@ export const AdminOverview: React.FC<AdminOverviewProps> = ({ onNavigate, onNoti
       </div>
 
       {/* Quick actions */}
-      <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-4">
         <button
           type="button"
           onClick={() => onNavigate('gallery')}
@@ -183,6 +184,18 @@ export const AdminOverview: React.FC<AdminOverviewProps> = ({ onNavigate, onNoti
           <h3 className="mt-3 font-display text-xl text-cream-100">Manage Music &amp; Audio</h3>
           <p className="mt-1 text-xs text-cream-200/70">
             Upload unlimited MP3/WAV/OGG tracks, preview, set active song, crossfades &amp; SFX.
+          </p>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => onNavigate('analytics')}
+          className="rounded-2xl border border-gold-400/25 bg-burgundy-900/60 p-5 text-left transition hover:border-gold-300/50"
+        >
+          <BarChart3 className="h-5 w-5 text-gold-300" />
+          <h3 className="mt-3 font-display text-xl text-cream-100">Visitor Analytics &amp; Logs</h3>
+          <p className="mt-1 text-xs text-cream-200/70">
+            Track visits, frame views, replays, journey maps, and Frame 16 security attempts.
           </p>
         </button>
 
