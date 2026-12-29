@@ -602,6 +602,7 @@ end;
 $$;
 
 revoke all on function public.ingest_visitor_batch(jsonb) from public;
+grant usage on schema public to anon, authenticated;
 grant execute on function public.ingest_visitor_batch(jsonb) to anon, authenticated;
 
 -- -----------------------------------------------------------------------------
@@ -649,3 +650,6 @@ $$;
 
 revoke all on function public.apply_analytics_retention() from public;
 grant execute on function public.apply_analytics_retention() to authenticated;
+
+-- Immediately refresh PostgREST schema cache so the RPC and new columns are live right away
+notify pgrst, 'reload schema';

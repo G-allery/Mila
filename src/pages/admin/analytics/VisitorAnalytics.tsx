@@ -157,6 +157,30 @@ export const VisitorAnalytics: React.FC<VisitorAnalyticsProps> = ({ onNotify }) 
 
   useEffect(() => {
     void loadData();
+
+    // Auto-refresh live when switching back to this tab, when a local visit writes, and every 15s
+    const onStorage = (ev: StorageEvent) => {
+      if (ev.key === 'mark_milly_analytics_update') void loadData();
+    };
+    const onFocus = () => {
+      void loadData();
+    };
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') void loadData();
+    };
+    const poll = window.setInterval(() => {
+      if (document.visibilityState === 'visible') void loadData();
+    }, 15_000);
+
+    window.addEventListener('storage', onStorage);
+    window.addEventListener('focus', onFocus);
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => {
+      window.clearInterval(poll);
+      window.removeEventListener('storage', onStorage);
+      window.removeEventListener('focus', onFocus);
+      document.removeEventListener('visibilitychange', onVisibility);
+    };
   }, [loadData]);
 
   // Apply global date filter
@@ -657,6 +681,16 @@ export const VisitorAnalytics: React.FC<VisitorAnalyticsProps> = ({ onNotify }) 
       {loadError && (
         <div className="rounded-2xl border border-rose-400/45 bg-rose-950/60 p-4 text-xs text-rose-100">
           {loadError}
+        </div>
+      )}
+
+      {dataset?.storageMode === 'local' && (
+        <div className="rounded-2xl border border-amber-400/40 bg-amber-950/50 px-4 py-3 text-xs leading-relaxed text-amber-100">
+          <strong className="text-amber-300">Tracking in Local Browser Storage:</strong> Visits made on{' '}
+          <strong>other phones or browsers</strong> will not appear here until{' '}
+          <code className="text-amber-200">VITE_SUPABASE_URL</code> and{' '}
+          <code className="text-amber-200">VITE_SUPABASE_ANON_KEY</code> are set in Vercel and{' '}
+          <code className="text-amber-200">supabase/analytics_migration.sql</code> is run in Supabase.
         </div>
       )}
 

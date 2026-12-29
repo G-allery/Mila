@@ -65,6 +65,14 @@ function openLocalDb(): Promise<IDBDatabase> {
       db.onclose = () => {
         localDbPromise = null;
       };
+      db.onversionchange = () => {
+        try {
+          db.close();
+        } catch {
+          // ignore
+        }
+        localDbPromise = null;
+      };
       resolve(db);
     };
     req.onerror = () => {
@@ -75,15 +83,32 @@ function openLocalDb(): Promise<IDBDatabase> {
   return localDbPromise;
 }
 
-async function readLocalStore(): Promise<LocalAnalyticsStore> {
+async function withLocalDb<T>(fn: (db: IDBDatabase) => Promise<T>): Promise<T> {
   try {
     const db = await openLocalDb();
-    const raw = await new Promise<LocalAnalyticsStore | undefined>((resolve, reject) => {
-      const tx = db.transaction(LOCAL_STORE, 'readonly');
-      const r = tx.objectStore(LOCAL_STORE).get(LOCAL_KEY);
-      r.onsuccess = () => resolve(r.result as LocalAnalyticsStore | undefined);
-      r.onerror = () => reject(r.error);
-    });
+    return await fn(db);
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    if (msg.includes('closing') || msg.includes('closed') || msg.includes('InvalidStateError')) {
+      localDbPromise = null;
+      const db = await openLocalDb();
+      return await fn(db);
+    }
+    throw err;
+  }
+}
+
+async function readLocalStore(): Promise<LocalAnalyticsStore> {
+  try {
+    const raw = await withLocalDb(
+      (db) =>
+        new Promise<LocalAnalyticsStore | undefined>((resolve, reject) => {
+          const tx = db.transaction(LOCAL_STORE, 'readonly');
+          const r = tx.objectStore(LOCAL_STORE).get(LOCAL_KEY);
+          r.onsuccess = () => resolve(r.result as LocalAnalyticsStore | undefined);
+          r.onerror = () => reject(r.error);
+        })
+    );
     return raw ? { ...emptyLocalStore(), ...raw } : emptyLocalStore();
   } catch {
     return emptyLocalStore();
@@ -91,13 +116,25 @@ async function readLocalStore(): Promise<LocalAnalyticsStore> {
 }
 
 async function writeLocalStore(store: LocalAnalyticsStore): Promise<void> {
-  const db = await openLocalDb();
-  await new Promise<void>((resolve, reject) => {
-    const tx = db.transaction(LOCAL_STORE, 'readwrite');
-    tx.objectStore(LOCAL_STORE).put(store, LOCAL_KEY);
-    tx.oncomplete = () => resolve();
-    tx.onerror = () => reject(tx.error);
-  });
+  await withLocalDb(
+    (db) =>
+      new Promise<void>((resolve, reject) => {
+        const tx = db.transaction(LOCAL_STORE, 'readwrite');
+        tx.objectStore(LOCAL_STORE).put(store, LOCAL_KEY);
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => reject(tx.error);
+      })
+  );
+  try {
+    localStorage.setItem('mark_milly_analytics_update', String(Date.now()));
+  } catch {
+    // ignore quota errors
+  }
+}
+
+let lastIngestError: string | null = null;
+export function getLastIngestError(): string | null {
+  return lastIngestError;
 }
 
 // -----------------------------------------------------------------------------
@@ -113,7 +150,9 @@ export async function ingestVisitorBatch(
       if (keepalive) {
         const url = (import.meta.env.VITE_SUPABASE_URL as string | undefined)?.trim();
         const key = (import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined)?.trim();
-        if (url && key) {
+        const bodyStr = JSON.stringify({ payload });
+        // Only use fetch keepalive when body fits safely under the browser 64 KB limit
+        if (url && key && bodyStr.length < 58_000) {
           const res = await fetch(`${url}/rest/v1/rpc/ingest_visitor_batch`, {
             method: 'POST',
             headers: {
@@ -121,19 +160,28 @@ export async function ingestVisitorBatch(
               apikey: key,
               Authorization: `Bearer ${key}`,
             },
-            body: JSON.stringify({ payload }),
+            body: bodyStr,
             keepalive: true,
           });
-          return res.ok;
+          if (!res.ok) {
+            lastIngestError = `HTTP ${res.status}: ${await res.text().catch(() => 'Ingest error')}`;
+            console.warn('[Analytics] Keepalive ingest failed:', lastIngestError);
+            return false;
+          }
+          lastIngestError = null;
+          return true;
         }
       }
       const { error } = await sb.rpc('ingest_visitor_batch', { payload });
       if (error) {
-        console.warn('[Analytics] Ingest failed:', error.message);
+        lastIngestError = `${error.code ? `[${error.code}] ` : ''}${error.message}`;
+        console.warn('[Analytics] Ingest failed:', lastIngestError);
         return false;
       }
+      lastIngestError = null;
       return true;
-    } catch {
+    } catch (err) {
+      lastIngestError = err instanceof Error ? err.message : String(err);
       return false;
     }
   }
@@ -297,11 +345,18 @@ export async function loadAnalyticsDataset(): Promise<AnalyticsDataset> {
         sb.from('analytics_settings').select('*').eq('id', 'default').maybeSingle(),
       ]);
 
-    if (sessionsRes.error) {
+    const firstErr =
+      sessionsRes.error ||
+      eventsRes.error ||
+      profilesRes.error ||
+      replaysRes.error ||
+      framesRes.error ||
+      pinRes.error;
+    if (firstErr) {
       throw new Error(
-        sessionsRes.error.message.includes('does not exist')
-          ? 'Analytics tables are not yet created in Supabase. Run supabase/analytics_migration.sql in SQL Editor.'
-          : sessionsRes.error.message
+        firstErr.message.includes('does not exist') || firstErr.message.includes('schema cache')
+          ? 'Analytics tables are not yet created in Supabase. Run supabase/analytics_migration.sql in SQL Editor (click "Run without RLS" if prompted).'
+          : firstErr.message
       );
     }
 

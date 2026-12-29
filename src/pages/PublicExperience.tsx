@@ -98,6 +98,8 @@ export const PublicExperience: React.FC<PublicExperienceProps> = ({ draftPreview
 
   useEffect(() => {
     let active = true;
+    // Start visitor tracking immediately on entry (even before bundle finishes loading!)
+    analyticsTracker.init({ draftPreview });
     // Preload bouquet.glb quietly during Opening so Scene 1 never freezes the main thread!
     void preloadSuppliedBouquet().catch(() => {});
     loadExperienceBundle(draftPreview).then((data) => {
@@ -106,11 +108,6 @@ export const PublicExperience: React.FC<PublicExperienceProps> = ({ draftPreview
       document.title = data.settings.experience_title;
       audioEngine.configureFromBundle(data);
       const totalF = Math.max(MIN_PICTURE_FRAMES, data.photos.length);
-      analyticsTracker.init({
-        draftPreview,
-        totalFrames: totalF,
-        lockedFrameNumber: getSecretFrameIndex(data.photos.length) + 1,
-      });
       analyticsTracker.setFrameConfig(totalF, getSecretFrameIndex(data.photos.length) + 1);
       setLoadProgress((p) => Math.max(p, 48));
     });

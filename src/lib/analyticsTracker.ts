@@ -134,10 +134,17 @@ class VisitorAnalyticsTracker {
       const rawTab = window.sessionStorage.getItem(SESSION_STATE_KEY);
       if (rawTab) {
         const parsed = JSON.parse(rawTab) as PersistedTabState;
-        if (parsed?.session?.id) {
+        const tabAgeMs = nowMs - (parsed?.lastTabSaveMs || 0);
+        const sameUtcDay =
+          parsed?.session?.entry_at &&
+          parsed.session.entry_at.slice(0, 10) === nowIso.slice(0, 10);
+        // Only treat as a refresh if saved within last 30 min on the same UTC day;
+        // otherwise count as a genuinely new visit session!
+        if (parsed?.session?.id && tabAgeMs < 30 * 60 * 1000 && sameUtcDay) {
           this.session = parsed.session;
           this.session.was_refreshed = true;
           this.session.refresh_count = (this.session.refresh_count || 0) + 1;
+          this.session.no_click_count = this.session.no_click_count || 0;
           this.session.status = this.session.experience_completed ? 'Completed' : 'Active';
           this.session.exit_at = null;
           this.session.viewport_size = `${window.innerWidth}×${window.innerHeight}`;
@@ -952,10 +959,15 @@ class VisitorAnalyticsTracker {
 
     try {
       const ok = await ingestVisitorBatch(payload, keepalive);
-      if (!ok && batchEvents.length > 0) {
-        // Retry on next heartbeat / online event
-        this.pendingEvents = [...batchEvents, ...this.pendingEvents].slice(-180);
-        this.saveOfflineQueue(this.pendingEvents);
+      if (!ok) {
+        if (batchEvents.length > 0) {
+          this.pendingEvents = [...batchEvents, ...this.pendingEvents].slice(-180);
+          this.saveOfflineQueue(this.pendingEvents);
+        }
+        // Retry automatically after a short delay when an ingest fails
+        if (!keepalive && this.flushTimer === null) {
+          this.scheduleFlush(4500);
+        }
       }
     } finally {
       this.flushing = false;
