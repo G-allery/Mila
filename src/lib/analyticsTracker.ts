@@ -722,6 +722,141 @@ class VisitorAnalyticsTracker {
     this.scheduleFlush(400);
   }
 
+  // ---------------------------------------------------------------------------
+  // EXPANSION: Generic event logger + Letter / Cinema / Conversation / Train
+  // SECURITY: Never pass letter body text or WhatsApp message contents here!
+  // ---------------------------------------------------------------------------
+  public logExpansionEvent(
+    eventType: VisitorEventType,
+    sceneId: string,
+    metadata: Record<string, unknown> = {},
+    durationSeconds?: number
+  ) {
+    if (!this.initialized) return;
+    this.touchActivity();
+    const safeMeta: Record<string, unknown> = { ...metadata };
+    for (const bad of ['body', 'message', 'text', 'password', 'pin', 'secret', 'raw_text']) {
+      delete safeMeta[bad];
+    }
+    this.pushEvent(eventType, {
+      scene_id: sceneId,
+      duration_seconds: durationSeconds ?? null,
+      metadata: safeMeta,
+    });
+    this.persistTabState();
+    this.scheduleFlush(900);
+  }
+
+  public updateLetterMetrics(patch: {
+    openInc?: boolean;
+    totalSecInc?: number;
+    activeSecInc?: number;
+    pauseInc?: boolean;
+    progressPct?: number;
+    reachedBottom?: boolean;
+    revealCompleted?: boolean;
+    replayInc?: boolean;
+    sealBroken?: boolean;
+  }) {
+    if (!this.initialized) return;
+    const nowIso = new Date().toISOString();
+    if (patch.openInc) {
+      this.session.letter_open_count = (this.session.letter_open_count || 0) + 1;
+      this.session.letter_first_opened_at = this.session.letter_first_opened_at || nowIso;
+      this.session.letter_last_opened_at = nowIso;
+    }
+    if (patch.totalSecInc) {
+      this.session.letter_total_seconds = (this.session.letter_total_seconds || 0) + Math.max(0, Math.round(patch.totalSecInc));
+    }
+    if (patch.activeSecInc) {
+      this.session.letter_active_seconds = (this.session.letter_active_seconds || 0) + Math.max(0, Math.round(patch.activeSecInc));
+    }
+    if (patch.pauseInc) {
+      this.session.letter_pause_count = (this.session.letter_pause_count || 0) + 1;
+    }
+    if (typeof patch.progressPct === 'number') {
+      this.session.letter_max_progress = Math.max(
+        this.session.letter_max_progress || 0,
+        Math.min(100, Math.round(patch.progressPct))
+      );
+    }
+    if (patch.reachedBottom) this.session.letter_reached_bottom = true;
+    if (patch.revealCompleted) this.session.letter_reveal_completed = true;
+    if (patch.replayInc) this.session.letter_replay_count = (this.session.letter_replay_count || 0) + 1;
+    if (patch.sealBroken) this.session.letter_seal_broken = true;
+    this.persistTabState();
+    this.scheduleFlush(1000);
+  }
+
+  public updateCinemaMetrics(patch: {
+    entered?: boolean;
+    completed?: boolean;
+    movieStarted?: boolean;
+    movieCompleted?: boolean;
+    movieSecSet?: number;
+    replayInc?: boolean;
+    povCompleted?: boolean;
+  }) {
+    if (!this.initialized) return;
+    if (patch.entered) this.session.cinema_entered = true;
+    if (patch.completed) this.session.cinema_completed = true;
+    if (patch.movieStarted) this.session.cinema_movie_started = true;
+    if (patch.movieCompleted) this.session.cinema_movie_completed = true;
+    if (typeof patch.movieSecSet === 'number') {
+      this.session.cinema_movie_seconds = Math.max(this.session.cinema_movie_seconds || 0, Math.round(patch.movieSecSet));
+    }
+    if (patch.replayInc) this.session.cinema_replay_count = (this.session.cinema_replay_count || 0) + 1;
+    if (patch.povCompleted) this.session.cinema_pov_completed = true;
+    this.persistTabState();
+    this.scheduleFlush(800);
+  }
+
+  public updateConversationMetrics(patch: {
+    entered?: boolean;
+    completed?: boolean;
+    secInc?: number;
+    collectionOpenInc?: boolean;
+    screenshotViewInc?: boolean;
+  }) {
+    if (!this.initialized) return;
+    if (patch.entered) this.session.conversation_entered = true;
+    if (patch.completed) this.session.conversation_completed = true;
+    if (patch.secInc) {
+      this.session.conversation_seconds = (this.session.conversation_seconds || 0) + Math.max(0, Math.round(patch.secInc));
+    }
+    if (patch.collectionOpenInc) {
+      this.session.conversation_collections_opened = (this.session.conversation_collections_opened || 0) + 1;
+    }
+    if (patch.screenshotViewInc) {
+      this.session.conversation_screenshots_viewed = (this.session.conversation_screenshots_viewed || 0) + 1;
+    }
+    this.persistTabState();
+    this.scheduleFlush(900);
+  }
+
+  public updateTrainMetrics(patch: {
+    unlocked?: boolean;
+    entered?: boolean;
+    boarded?: boolean;
+    departed?: boolean;
+    arrived?: boolean;
+    completed?: boolean;
+    secInc?: number;
+  }) {
+    if (!this.initialized) return;
+    if (patch.unlocked) this.session.final_room_unlocked = true;
+    if (patch.entered) this.session.final_room_entered = true;
+    if (patch.boarded) this.session.train_boarded = true;
+    if (patch.departed) this.session.train_departed = true;
+    if (patch.arrived) this.session.train_arrived = true;
+    if (patch.completed) this.session.train_completed = true;
+    if (patch.secInc) {
+      this.session.train_seconds = (this.session.train_seconds || 0) + Math.max(0, Math.round(patch.secInc));
+    }
+    this.persistTabState();
+    this.scheduleFlush(800);
+  }
+
   public trackMusicPlay(trackName?: string | null) {
     if (!this.initialized) return;
     const wasPlaying = this.musicCurrentlyPlaying;

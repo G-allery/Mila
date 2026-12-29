@@ -309,6 +309,42 @@ export const SessionDetailView: React.FC<SessionDetailViewProps> = ({
         <JourneyMap session={session} frames={frames} totalFrameCount={totalFrameCount} />
       </div>
 
+      {/* Letter Reading, Cinema, Conversation & Train Detail Cards */}
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4 text-xs">
+        <div className="rounded-2xl border border-gold-400/20 bg-burgundy-900/70 p-4 space-y-1">
+          <p className="font-display text-lg text-gold-200">Letter Reading</p>
+          <p>Opens: {session.letter_open_count || 0}</p>
+          <p>Active / Open: {formatDuration(session.letter_active_seconds)} / {formatDuration(session.letter_total_seconds)}</p>
+          <p>Max progress: {session.letter_max_progress || 0}%</p>
+          <p>Reached bottom: {session.letter_reached_bottom ? 'Yes' : 'No'}</p>
+          <p>Seal broken: {session.letter_seal_broken ? 'Yes' : 'No'} · Replays: {session.letter_replay_count || 0}</p>
+        </div>
+        <div className="rounded-2xl border border-gold-400/20 bg-burgundy-900/70 p-4 space-y-1">
+          <p className="font-display text-lg text-gold-200">Vintage Cinema</p>
+          <p>Entered: {session.cinema_entered ? 'Yes' : 'No'}</p>
+          <p>Movie watch: {formatDuration(session.cinema_movie_seconds)}</p>
+          <p>POV completed: {session.cinema_pov_completed ? 'Yes' : 'No'}</p>
+          <p>Replays: {session.cinema_replay_count || 0}</p>
+          <p>Completed: {session.cinema_completed ? 'Yes' : 'No'}</p>
+        </div>
+        <div className="rounded-2xl border border-gold-400/20 bg-burgundy-900/70 p-4 space-y-1">
+          <p className="font-display text-lg text-gold-200">Conversations</p>
+          <p>Entered: {session.conversation_entered ? 'Yes' : 'No'}</p>
+          <p>Time in room: {formatDuration(session.conversation_seconds)}</p>
+          <p>Collections opened: {session.conversation_collections_opened || 0}</p>
+          <p>Screenshots viewed: {session.conversation_screenshots_viewed || 0}</p>
+          <p>Completed: {session.conversation_completed ? 'Yes' : 'No'}</p>
+        </div>
+        <div className="rounded-2xl border border-gold-400/20 bg-burgundy-900/70 p-4 space-y-1">
+          <p className="font-display text-lg text-gold-200">Last Train of 2026</p>
+          <p>Unlocked: {session.final_room_unlocked ? 'Yes' : 'No'}</p>
+          <p>Boarded: {session.train_boarded ? 'Yes' : 'No'}</p>
+          <p>Departed: {session.train_departed ? 'Yes' : 'No'}</p>
+          <p>Arrived: {session.train_arrived ? 'Yes' : 'No'}</p>
+          <p>Journey time: {formatDuration(session.train_seconds)}</p>
+        </div>
+      </div>
+
       {/* Replay History + Frame 16 Security Attempt History */}
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         <div className="rounded-2xl border border-gold-400/25 bg-burgundy-900/70 p-5">

@@ -54,6 +54,10 @@ export const SessionComparisonView: React.FC<SessionComparisonViewProps> = ({
     },
     { label: 'Replay Count', render: (s) => s.replay_count },
     { label: '"NO" Button Clicks', render: (s) => `${s.no_click_count || 0}×` },
+    { label: 'Letter Active Reading', render: (s) => `${formatDuration(s.letter_active_seconds)} (${s.letter_max_progress || 0}%)` },
+    { label: 'Cinema', render: (s) => (s.cinema_completed ? `Done (${formatDuration(s.cinema_movie_seconds)}, ${s.cinema_replay_count || 0} replay)` : s.cinema_entered ? 'Started' : '—') },
+    { label: 'Conversations', render: (s) => (s.conversation_completed ? `Done (${s.conversation_collections_opened || 0} col, ${formatDuration(s.conversation_seconds)})` : s.conversation_entered ? 'Started' : '—') },
+    { label: 'Final Room / Train', render: (s) => (s.train_completed ? 'Arrived ✓' : s.final_room_unlocked ? 'Unlocked' : 'Locked') },
     { label: 'Refreshes', render: (s) => s.refresh_count },
     { label: 'Frame 16 Attempts', render: (s) => `${s.frame16_attempt_count} (${s.frame16_wrong_count} wrong)` },
     {

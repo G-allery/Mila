@@ -17,6 +17,7 @@ interface CharacterActorProps {
   onError?: (err: Error) => void;
   onHandAnchor?: (worldPos: THREE.Vector3) => void;
   groupRef?: React.MutableRefObject<THREE.Group | null>;
+  headYawTarget?: number;
 }
 
 const GLB_CACHE = new Map<
@@ -83,6 +84,8 @@ function mapStateToClipName(
       return has('KneelOfferBouquet') ? 'KneelOfferBouquet' : has('Idle') ? 'Idle' : null;
     case 'standUp':
       return has('StandUp') ? 'StandUp' : has('Idle') ? 'Idle' : null;
+    case 'sit':
+      return has('Idle') ? 'Idle' : clips[0]?.name || null;
     case 'receiveBouquet':
       return has('ReceiveBouquet') ? 'ReceiveBouquet' : has('Happy') ? 'Happy' : null;
     case 'happy':
@@ -114,6 +117,7 @@ export const CharacterActor: React.FC<CharacterActorProps> = ({
   onError,
   onHandAnchor,
   groupRef,
+  headYawTarget = 0,
 }) => {
   const localRef = useRef<THREE.Group>(null);
   const mixerRef = useRef<THREE.AnimationMixer | null>(null);
@@ -122,6 +126,24 @@ export const CharacterActor: React.FC<CharacterActorProps> = ({
   const clipsRef = useRef<THREE.AnimationClip[]>([]);
   const morphMeshesRef = useRef<THREE.Mesh[]>([]);
   const fallbackRigRef = useRef<CharacterRigController | null>(null);
+  const headYawRef = useRef(0);
+  const sitBlendRef = useRef(0);
+  const restPoseRef = useRef<
+    Map<
+      string,
+      {
+        bone: THREE.Object3D;
+        localQuat: THREE.Quaternion;
+        localPos: THREE.Vector3;
+        charQ: THREE.Quaternion;
+        charQInv: THREE.Quaternion;
+        parentScaleY: number;
+      }
+    >
+  >(new Map());
+  const tmpEuler = useRef(new THREE.Euler(0, 0, 0, 'YXZ'));
+  const tmpQ = useRef(new THREE.Quaternion());
+  const tmpQ2 = useRef(new THREE.Quaternion());
 
   // Subtle facial expression state (blink, smile, surprise)
   const blinkTimerRef = useRef(0);
@@ -171,6 +193,44 @@ export const CharacterActor: React.FC<CharacterActorProps> = ({
           mixerRef.current = mixer;
           actionsRef.current = actions;
           fallbackRigRef.current = null;
+
+          // Capture bone rest pose once so we can layer smooth seated posture & POV head turns
+          scene.updateMatrixWorld(true);
+          const rootWQ = new THREE.Quaternion();
+          scene.getWorldQuaternion(rootWQ);
+          const rootWQInv = rootWQ.clone().invert();
+          const restMap = new Map<
+            string,
+            {
+              bone: THREE.Object3D;
+              localQuat: THREE.Quaternion;
+              localPos: THREE.Vector3;
+              charQ: THREE.Quaternion;
+              charQInv: THREE.Quaternion;
+              parentScaleY: number;
+            }
+          >();
+          scene.traverse((obj) => {
+            if ((obj as THREE.Bone).isBone || obj.type === 'Bone') {
+              const norm = obj.name.replace(/^.*:/, '').replace(/[^a-zA-Z0-9]/g, '').toLowerCase();
+              if (!restMap.has(norm)) {
+                const wq = new THREE.Quaternion();
+                obj.getWorldQuaternion(wq);
+                const charQ = rootWQInv.clone().multiply(wq);
+                const pScale = new THREE.Vector3(1, 1, 1);
+                obj.parent?.getWorldScale(pScale);
+                restMap.set(norm, {
+                  bone: obj,
+                  localQuat: obj.quaternion.clone(),
+                  localPos: obj.position.clone(),
+                  charQ,
+                  charQInv: charQ.clone().invert(),
+                  parentScaleY: pScale.y || 1,
+                });
+              }
+            }
+          });
+          restPoseRef.current = restMap;
 
           // Start initial animation cleanly
           const initialName = mapStateToClipName(animStateRef.current, role, animations);
@@ -243,6 +303,52 @@ export const CharacterActor: React.FC<CharacterActorProps> = ({
 
     if (mixerRef.current) {
       mixerRef.current.update(dt);
+
+      // Smoothly layer seated posture & intimate POV head-turn on top of AnimationMixer
+      const curState = animStateRef.current;
+      const targetSit = curState === 'sit' ? 1 : 0;
+      sitBlendRef.current = THREE.MathUtils.lerp(sitBlendRef.current, targetSit, 1 - Math.exp(-dt * 3.8));
+      headYawRef.current = THREE.MathUtils.lerp(headYawRef.current, headYawTarget, 1 - Math.exp(-dt * 3.2));
+
+      const restMap = restPoseRef.current;
+      const applyBoneDelta = (key: string, rx: number, ry: number, rz: number, weight: number) => {
+        const info = restMap.get(key);
+        if (!info || weight <= 0.002) return;
+        tmpEuler.current.set(rx * weight, ry * weight, rz * weight, 'YXZ');
+        tmpQ.current.setFromEuler(tmpEuler.current);
+        tmpQ2.current.copy(info.charQInv).multiply(tmpQ.current).multiply(info.charQ);
+        tmpQ.current.copy(info.localQuat).multiply(tmpQ2.current);
+        info.bone.quaternion.slerp(tmpQ.current, weight);
+      };
+
+      const sb = sitBlendRef.current;
+      if (sb > 0.004 && restMap.size > 0) {
+        const hips = restMap.get('hips');
+        if (hips) {
+          hips.bone.position.set(
+            hips.localPos.x,
+            hips.localPos.y - (0.42 * sb) / hips.parentScaleY,
+            hips.localPos.z
+          );
+        }
+        applyBoneDelta('spine', 0.06, 0, 0, sb);
+        applyBoneDelta('spine1', 0.03, 0, 0, sb);
+        applyBoneDelta('leftupleg', -1.42, 0.05, 0.04, sb);
+        applyBoneDelta('leftleg', 1.46, 0, 0, sb);
+        applyBoneDelta('leftfoot', -0.06, 0, 0, sb);
+        applyBoneDelta('rightupleg', -1.42, -0.05, -0.04, sb);
+        applyBoneDelta('rightleg', 1.46, 0, 0, sb);
+        applyBoneDelta('rightfoot', -0.06, 0, 0, sb);
+        applyBoneDelta('leftarm', -0.26, -0.35, -1.24, sb);
+        applyBoneDelta('leftforearm', -0.36, -0.5, 0.14, sb);
+        applyBoneDelta('rightarm', -0.26, 0.35, 1.24, sb);
+        applyBoneDelta('rightforearm', -0.36, 0.5, -0.14, sb);
+      }
+
+      if (Math.abs(headYawRef.current) > 0.005 && restMap.size > 0) {
+        applyBoneDelta('neck', 0, headYawRef.current * 0.28, 0, 1);
+        applyBoneDelta('head', 0, headYawRef.current * 0.72, 0, 1);
+      }
 
       // Live facial morph animation (blinking, warm smile, surprise)
       const morphs = morphMeshesRef.current;

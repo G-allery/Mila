@@ -29,7 +29,69 @@ export type VisitorEventType =
   | 'experience_completed'
   | 'visitor_idle'
   | 'visitor_resumed'
-  | 'visitor_left';
+  | 'visitor_left'
+  // Letter Reading Analytics
+  | 'letter_opened'
+  | 'letter_seal_started'
+  | 'letter_seal_broken'
+  | 'letter_reveal_started'
+  | 'letter_reveal_completed'
+  | 'letter_reading_started'
+  | 'letter_reading_paused'
+  | 'letter_reading_resumed'
+  | 'letter_reading_completed'
+  | 'letter_scrolled'
+  | 'letter_reached_bottom'
+  | 'letter_replayed'
+  | 'letter_closed'
+  | 'letter_continue_clicked'
+  // Vintage Cinema Analytics
+  | 'cinema_entered'
+  | 'cinema_doors_closed'
+  | 'cinema_walking'
+  | 'cinema_seated'
+  | 'cinema_projector_started'
+  | 'cinema_movie_started'
+  | 'cinema_movie_progress'
+  | 'cinema_movie_paused'
+  | 'cinema_movie_resumed'
+  | 'cinema_movie_completed'
+  | 'cinema_movie_replayed'
+  | 'cinema_mark_pov_started'
+  | 'cinema_mark_pov_completed'
+  | 'cinema_milly_pov_started'
+  | 'cinema_milly_pov_completed'
+  | 'cinema_third_person_restored'
+  | 'cinema_stood_up'
+  | 'cinema_exited'
+  | 'cinema_completed'
+  // Conversation Archive Analytics (NEVER logs message text!)
+  | 'conversation_room_entered'
+  | 'conversation_archive_activated'
+  | 'conversation_collection_opened'
+  | 'conversation_collection_closed'
+  | 'conversation_message_displayed'
+  | 'conversation_screenshot_opened'
+  | 'conversation_screenshot_viewed'
+  | 'conversation_media_opened'
+  | 'conversation_collection_end_reached'
+  | 'conversation_room_completed'
+  | 'conversation_room_exited'
+  // Final Room & Last Train Analytics
+  | 'final_room_inspected'
+  | 'final_room_locked'
+  | 'final_room_unlocked'
+  | 'final_room_entered'
+  | 'train_approached'
+  | 'train_doors_opened'
+  | 'train_boarded'
+  | 'train_seated'
+  | 'train_departed'
+  | 'train_milestone'
+  | 'train_arrived'
+  | 'train_exited'
+  | 'train_sunset_transition_started'
+  | 'finale_reached';
 
 export interface JourneyStep {
   kind: 'frame' | 'replay' | 'stop';
@@ -101,6 +163,37 @@ export interface VisitorSession {
   total_frame_openings: number;
   unique_frames_opened: number;
   no_click_count: number;
+  // Optional expansion analytics metrics (defaulted safely on older records)
+  letter_open_count?: number;
+  letter_total_seconds?: number;
+  letter_active_seconds?: number;
+  letter_pause_count?: number;
+  letter_max_progress?: number;
+  letter_reached_bottom?: boolean;
+  letter_reveal_completed?: boolean;
+  letter_replay_count?: number;
+  letter_seal_broken?: boolean;
+  letter_first_opened_at?: string | null;
+  letter_last_opened_at?: string | null;
+  cinema_entered?: boolean;
+  cinema_completed?: boolean;
+  cinema_movie_started?: boolean;
+  cinema_movie_completed?: boolean;
+  cinema_movie_seconds?: number;
+  cinema_replay_count?: number;
+  cinema_pov_completed?: boolean;
+  conversation_entered?: boolean;
+  conversation_completed?: boolean;
+  conversation_seconds?: number;
+  conversation_collections_opened?: number;
+  conversation_screenshots_viewed?: number;
+  final_room_unlocked?: boolean;
+  final_room_entered?: boolean;
+  train_boarded?: boolean;
+  train_departed?: boolean;
+  train_arrived?: boolean;
+  train_completed?: boolean;
+  train_seconds?: number;
   frame16_opened: boolean;
   frame16_first_opened_at: string | null;
   frame16_attempted: boolean;

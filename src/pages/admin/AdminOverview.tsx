@@ -15,7 +15,16 @@ import { Link } from 'react-router-dom';
 import { getDashboardStats, publishAllTexts } from '../../lib/repository';
 import type { DashboardStats } from '../../types/cms';
 
-type AdminTab = 'overview' | 'analytics' | 'texts' | 'gallery' | 'letters' | 'music' | 'settings';
+type AdminTab =
+  | 'overview'
+  | 'analytics'
+  | 'conversations'
+  | 'cinema'
+  | 'texts'
+  | 'gallery'
+  | 'letters'
+  | 'music'
+  | 'settings';
 
 interface AdminOverviewProps {
   onNavigate: (tab: AdminTab) => void;

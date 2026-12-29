@@ -51,15 +51,28 @@ import {
 import { JourneyMap } from './JourneyMap';
 import { SessionComparisonView } from './SessionComparisonView';
 import { SessionDetailView } from './SessionDetailView';
+import {
+  AdminAuditLogPanel,
+  CinemaAnalyticsPanel,
+  ConversationAnalyticsPanel,
+  LetterAnalyticsPanel,
+  TrainAnalyticsPanel,
+} from './ExpansionAnalyticsPanels';
+import { BookOpen, Film, MessageSquare, ShieldCheck, TrainFront } from 'lucide-react';
 
 type AnalyticsSubTab =
   | 'overview'
   | 'logs'
   | 'timeline'
   | 'frames'
+  | 'letter'
+  | 'cinema'
+  | 'conversations'
+  | 'train'
   | 'security'
   | 'replays'
-  | 'journey';
+  | 'journey'
+  | 'audit';
 
 type DateRangePreset = 'today' | '7d' | '30d' | 'all' | 'custom';
 
@@ -72,9 +85,14 @@ const SUB_TABS: { id: AnalyticsSubTab; label: string; icon: React.FC<{ className
   { id: 'logs', label: 'Visitor Logs', icon: Users },
   { id: 'timeline', label: 'Activity Timeline', icon: Activity },
   { id: 'frames', label: 'Frame Analytics', icon: Eye },
+  { id: 'letter', label: 'Letter Reading', icon: BookOpen },
+  { id: 'cinema', label: 'Cinema', icon: Film },
+  { id: 'conversations', label: 'Conversations', icon: MessageSquare },
+  { id: 'train', label: 'Last Train', icon: TrainFront },
   { id: 'security', label: 'Frame 16 Security', icon: Shield },
   { id: 'replays', label: 'Replay Analytics', icon: RotateCcw },
   { id: 'journey', label: 'Visitor Journey', icon: Compass },
+  { id: 'audit', label: 'Admin Audit', icon: ShieldCheck },
 ];
 
 const LOGS_PAGE_SIZE = 20;
@@ -1327,6 +1345,20 @@ export const VisitorAnalytics: React.FC<VisitorAnalyticsProps> = ({ onNotify }) 
               </div>
             </div>
           )}
+
+          {/* ================= EXPANSION ANALYTICS SUBSECTIONS ================= */}
+          {subTab === 'letter' && (
+            <LetterAnalyticsPanel
+              sessions={dateFilteredSessions}
+              onOpenSession={(id) => setDetailSessionId(id)}
+            />
+          )}
+          {subTab === 'cinema' && <CinemaAnalyticsPanel sessions={dateFilteredSessions} />}
+          {subTab === 'conversations' && (
+            <ConversationAnalyticsPanel sessions={dateFilteredSessions} />
+          )}
+          {subTab === 'train' && <TrainAnalyticsPanel sessions={dateFilteredSessions} />}
+          {subTab === 'audit' && <AdminAuditLogPanel />}
 
           {/* ================= SECTION D: FRAME 16 SECURITY ================= */}
           {subTab === 'security' && (

@@ -178,6 +178,44 @@ export async function ingestVisitorBatch(
         console.warn('[Analytics] Ingest failed:', lastIngestError);
         return false;
       }
+      // Best-effort sync of expansion metrics if expansion_migration.sql is installed
+      void sb
+        .rpc('update_expansion_metrics', {
+          p_session_id: payload.session.id,
+          p_metrics: {
+            letter_open_count: payload.session.letter_open_count || 0,
+            letter_total_seconds: payload.session.letter_total_seconds || 0,
+            letter_active_seconds: payload.session.letter_active_seconds || 0,
+            letter_pause_count: payload.session.letter_pause_count || 0,
+            letter_max_progress: payload.session.letter_max_progress || 0,
+            letter_reached_bottom: Boolean(payload.session.letter_reached_bottom),
+            letter_reveal_completed: Boolean(payload.session.letter_reveal_completed),
+            letter_replay_count: payload.session.letter_replay_count || 0,
+            letter_seal_broken: Boolean(payload.session.letter_seal_broken),
+            letter_first_opened_at: payload.session.letter_first_opened_at || null,
+            letter_last_opened_at: payload.session.letter_last_opened_at || null,
+            cinema_entered: Boolean(payload.session.cinema_entered),
+            cinema_completed: Boolean(payload.session.cinema_completed),
+            cinema_movie_started: Boolean(payload.session.cinema_movie_started),
+            cinema_movie_completed: Boolean(payload.session.cinema_movie_completed),
+            cinema_movie_seconds: payload.session.cinema_movie_seconds || 0,
+            cinema_replay_count: payload.session.cinema_replay_count || 0,
+            cinema_pov_completed: Boolean(payload.session.cinema_pov_completed),
+            conversation_entered: Boolean(payload.session.conversation_entered),
+            conversation_completed: Boolean(payload.session.conversation_completed),
+            conversation_seconds: payload.session.conversation_seconds || 0,
+            conversation_collections_opened: payload.session.conversation_collections_opened || 0,
+            conversation_screenshots_viewed: payload.session.conversation_screenshots_viewed || 0,
+            final_room_unlocked: Boolean(payload.session.final_room_unlocked),
+            final_room_entered: Boolean(payload.session.final_room_entered),
+            train_boarded: Boolean(payload.session.train_boarded),
+            train_departed: Boolean(payload.session.train_departed),
+            train_arrived: Boolean(payload.session.train_arrived),
+            train_completed: Boolean(payload.session.train_completed),
+            train_seconds: payload.session.train_seconds || 0,
+          },
+        })
+        .then(() => undefined, () => undefined);
       lastIngestError = null;
       return true;
     } catch (err) {

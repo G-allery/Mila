@@ -85,20 +85,67 @@ export const SceneHUD: React.FC<SceneHUDProps> = ({
       setSealBroken(false);
       setSealCracking(false);
       setLetterRevealPct(0);
+      if (letterAnimKey === 0) {
+        analyticsTracker.updateLetterMetrics({ openInc: true });
+        analyticsTracker.logExpansionEvent('letter_opened', 'letter', {
+          letter_id: bundle.letter?.id || 'default',
+        });
+      }
     }
-  }, [scene, letterAnimKey]);
+  }, [scene, letterAnimKey, bundle.letter?.id]);
+
+  // Active reading vs paused/hidden-tab time tracking for Letter Reading Analytics
+  useEffect(() => {
+    if (scene !== 'letter') return;
+    let lastMs = Date.now();
+    const timer = window.setInterval(() => {
+      const now = Date.now();
+      const dtSec = Math.max(1, Math.round((now - lastMs) / 1000));
+      lastMs = now;
+      if (document.visibilityState === 'visible') {
+        analyticsTracker.updateLetterMetrics({
+          totalSecInc: dtSec,
+          activeSecInc: sealBroken ? dtSec : 0,
+        });
+      } else {
+        analyticsTracker.updateLetterMetrics({ totalSecInc: dtSec });
+      }
+    }, 3000);
+    const onVis = () => {
+      if (document.visibilityState === 'hidden') {
+        analyticsTracker.updateLetterMetrics({ pauseInc: true });
+        analyticsTracker.logExpansionEvent('letter_reading_paused', 'letter');
+      } else {
+        analyticsTracker.logExpansionEvent('letter_reading_resumed', 'letter');
+      }
+    };
+    document.addEventListener('visibilitychange', onVis);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', onVis);
+      analyticsTracker.logExpansionEvent('letter_closed', 'letter');
+    };
+  }, [scene, sealBroken]);
 
   // Progressive letter reveal animation (starts cleanly AFTER the wax seal is broken!)
   useEffect(() => {
     if (scene !== 'letter' || !sealBroken) return;
     setLetterRevealPct(0);
+    analyticsTracker.logExpansionEvent('letter_reveal_started', 'letter');
     const start = performance.now();
     const duration = 2600;
     let raf = 0;
+    let finished = false;
     const tick = (now: number) => {
       const p = Math.min(1, (now - start) / duration);
       setLetterRevealPct(p);
       if (p < 1) raf = requestAnimationFrame(tick);
+      else if (!finished) {
+        finished = true;
+        analyticsTracker.updateLetterMetrics({ revealCompleted: true });
+        analyticsTracker.logExpansionEvent('letter_reveal_completed', 'letter');
+        analyticsTracker.logExpansionEvent('letter_reading_started', 'letter');
+      }
     };
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
@@ -107,11 +154,14 @@ export const SceneHUD: React.FC<SceneHUDProps> = ({
   const handleBreakSeal = () => {
     if (sealCracking || sealBroken) return;
     setSealCracking(true);
+    analyticsTracker.logExpansionEvent('letter_seal_started', 'letter');
     audioEngine.unlock();
     audioEngine.playWaxSealCrack();
     window.setTimeout(() => {
       setSealBroken(true);
       setSealCracking(false);
+      analyticsTracker.updateLetterMetrics({ sealBroken: true });
+      analyticsTracker.logExpansionEvent('letter_seal_broken', 'letter');
     }, 520);
   };
 
@@ -479,6 +529,8 @@ export const SceneHUD: React.FC<SceneHUDProps> = ({
             type="button"
             onClick={() => {
               analyticsTracker.trackSectionReplay('Letter reveal');
+              analyticsTracker.updateLetterMetrics({ replayInc: true });
+              analyticsTracker.logExpansionEvent('letter_replayed', 'letter');
               setLetterAnimKey((k) => k + 1);
             }}
             className="mt-3 flex items-center gap-1.5 text-[11px] font-medium text-cream-200/80 transition hover:text-gold-200"
@@ -517,6 +569,17 @@ export const SceneHUD: React.FC<SceneHUDProps> = ({
 
           {/* Scrollable progressive letter body (supports mixed Arabic RTL + English LTR seamlessly!) */}
           <div
+            onScroll={(e) => {
+              const el = e.currentTarget;
+              const maxScroll = Math.max(1, el.scrollHeight - el.clientHeight);
+              const pct = Math.min(100, Math.round(((el.scrollTop + el.clientHeight) / Math.max(1, el.scrollHeight)) * 100));
+              analyticsTracker.updateLetterMetrics({ progressPct: pct });
+              if (el.scrollTop >= maxScroll - 24) {
+                analyticsTracker.updateLetterMetrics({ reachedBottom: true, progressPct: 100 });
+                analyticsTracker.logExpansionEvent('letter_reached_bottom', 'letter');
+                analyticsTracker.logExpansionEvent('letter_reading_completed', 'letter');
+              }
+            }}
             className="luxury-scroll relative z-10 my-4 flex-1 overflow-y-auto pr-2 font-display text-base text-burgundy-900 sm:text-lg"
             style={{
               maskImage:
@@ -549,6 +612,8 @@ export const SceneHUD: React.FC<SceneHUDProps> = ({
               type="button"
               onClick={() => {
                 analyticsTracker.trackSectionReplay('Letter reveal');
+                analyticsTracker.updateLetterMetrics({ replayInc: true });
+                analyticsTracker.logExpansionEvent('letter_replayed', 'letter');
                 setLetterAnimKey((k) => k + 1);
               }}
               className="inline-flex items-center gap-1.5 rounded-full border border-burgundy-700/30 px-3 py-1.5 text-xs font-medium text-burgundy-800 transition hover:bg-burgundy-700/10 md:hidden"
@@ -560,14 +625,17 @@ export const SceneHUD: React.FC<SceneHUDProps> = ({
             {bundle.settings.final_scene_enabled && (
               <button
                 type="button"
-                onClick={onAdvanceScene}
+                onClick={() => {
+                  analyticsTracker.logExpansionEvent('letter_continue_clicked', 'letter');
+                  onAdvanceScene();
+                }}
                 className="inline-flex items-center gap-2 rounded-full border border-gold-500/60 bg-burgundy-800 px-6 py-2.5 text-xs font-semibold tracking-wider text-gold-100 shadow-md transition hover:bg-burgundy-700 active:scale-95 sm:text-sm"
               >
                 <Sparkles className="h-3.5 w-3.5 text-gold-300" />
                 <span>
                   {!t['letter.continue_button'] ||
                   /firework/i.test(t['letter.continue_button'])
-                    ? 'Watch the sunset'
+                    ? 'Step into the memories'
                     : t['letter.continue_button']}
                 </span>
               </button>
@@ -576,6 +644,16 @@ export const SceneHUD: React.FC<SceneHUDProps> = ({
         </div>
       </div>
     );
+  }
+
+  // New expansion scenes use their own clean overlays inside PublicExperience
+  if (
+    scene === 'hub' ||
+    scene === 'cinema' ||
+    scene === 'conversation_room' ||
+    scene === 'train_station'
+  ) {
+    return null;
   }
 
   // SCENE 7 — CINEMATIC ENDING: Sunset -> Starry Night -> Shooting Star -> Crane Pullback -> Fade to Black

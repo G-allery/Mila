@@ -5,6 +5,10 @@ export type SceneId =
   | 'pink_carpet'
   | 'yes'
   | 'letter'
+  | 'hub'
+  | 'cinema'
+  | 'conversation_room'
+  | 'train_station'
   | 'final';
 
 export const SCENE_ORDER: SceneId[] = [
@@ -14,6 +18,10 @@ export const SCENE_ORDER: SceneId[] = [
   'pink_carpet',
   'yes',
   'letter',
+  'hub',
+  'cinema',
+  'conversation_room',
+  'train_station',
   'final',
 ];
 

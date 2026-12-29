@@ -4,8 +4,10 @@ import { Link } from 'react-router-dom';
 import { audioEngine } from '../lib/audioEngine';
 import { analyticsTracker } from '../lib/analyticsTracker';
 import { loadExperienceBundle } from '../lib/repository';
+import { loadExpansionBundle } from '../lib/expansionRepository';
 import { useOrientation } from '../lib/useOrientation';
 import type { ExperienceBundle, GalleryPhoto, SceneId } from '../types/cms';
+import type { ExpansionBundle } from '../types/expansion';
 import { ExperienceCanvas } from '../three/ExperienceCanvas';
 import { preloadSuppliedBouquet } from '../three/Bouquet3D';
 import { RotateOverlay } from '../components/RotateOverlay';
@@ -14,6 +16,10 @@ import { AudioControl } from '../components/AudioControl';
 import { SceneHUD } from '../components/SceneHUD';
 import { WalkControls, type WalkInput } from '../components/WalkControls';
 import { PinVaultModal } from '../components/PinVaultModal';
+import { ConversationArchiveOverlay } from '../components/ConversationArchiveOverlay';
+import { ArrowLeft, CheckCircle2, Film, MessageSquare, TrainFront } from 'lucide-react';
+
+const ROOM_STATE_KEY = 'mm_last_memories_rooms_v1';
 import {
   getSecretFrameIndex,
   MIN_PICTURE_FRAMES,
@@ -85,7 +91,32 @@ export const PublicExperience: React.FC<PublicExperienceProps> = ({ draftPreview
   const [showPinVault, setShowPinVault] = useState(false);
   const [finaleTime, setFinaleTime] = useState(0);
   const [noCount, setNoCount] = useState(0);
+  // Expansion state (Atrium Hub, Cinema, Conversation Archive, Last Train)
+  const [expansion, setExpansion] = useState<ExpansionBundle | null>(null);
+  const [cinemaCompleted, setCinemaCompleted] = useState(() => {
+    try {
+      return Boolean(JSON.parse(sessionStorage.getItem(ROOM_STATE_KEY) || '{}').cinema);
+    } catch {
+      return false;
+    }
+  });
+  const [conversationCompleted, setConversationCompleted] = useState(() => {
+    try {
+      return Boolean(JSON.parse(sessionStorage.getItem(ROOM_STATE_KEY) || '{}').conversation);
+    } catch {
+      return false;
+    }
+  });
+  const [cinemaMovieEndedNonce, setCinemaMovieEndedNonce] = useState(0);
+  const [cinemaReplayNonce, setCinemaReplayNonce] = useState(0);
+  const [cinemaPhase, setCinemaPhase] = useState<string>('');
+  const [cinemaError, setCinemaError] = useState<string | null>(null);
+  const [archiveOpen, setArchiveOpen] = useState(false);
+  const [hubNotice, setHubNotice] = useState<string | null>(null);
+  const [trainPhase, setTrainPhase] = useState<string>('');
   const walkInputRef = useRef<WalkInput>({ x: 0, y: 0 });
+  const convStartMsRef = useRef<number>(Date.now());
+  const trainStartMsRef = useRef<number>(Date.now());
   const finaleAudioPeakFiredRef = useRef(false);
   const finaleAudioFadeFiredRef = useRef(false);
 
@@ -111,6 +142,9 @@ export const PublicExperience: React.FC<PublicExperienceProps> = ({ draftPreview
       analyticsTracker.setFrameConfig(totalF, getSecretFrameIndex(data.photos.length) + 1);
       setLoadProgress((p) => Math.max(p, 48));
     });
+    loadExpansionBundle(draftPreview).then((exp) => {
+      if (active) setExpansion(exp);
+    }).catch(() => {});
 
     const refreshBundle = () => {
       loadExperienceBundle(draftPreview).then((data) => {
@@ -265,6 +299,69 @@ export const PublicExperience: React.FC<PublicExperienceProps> = ({ draftPreview
     setScene('bouquet');
   }, [bundle, enterFullscreen]);
 
+  // Persist room completion states cleanly across scene switches and page refreshes
+  useEffect(() => {
+    try {
+      sessionStorage.setItem(
+        ROOM_STATE_KEY,
+        JSON.stringify({ cinema: cinemaCompleted, conversation: conversationCompleted })
+      );
+    } catch {
+      // ignore
+    }
+  }, [cinemaCompleted, conversationCompleted]);
+
+  const trainUnlocked = useMemo(() => {
+    const reqBoth = expansion?.settings.require_both_rooms !== false;
+    return reqBoth ? cinemaCompleted && conversationCompleted : cinemaCompleted || conversationCompleted;
+  }, [cinemaCompleted, conversationCompleted, expansion]);
+
+  const trainMemoryPhotoUrls = useMemo(() => {
+    if (!bundle) return [];
+    const chosen = expansion?.settings.train_memory_photo_ids || [];
+    if (chosen.length > 0) {
+      const set = new Set(chosen);
+      return bundle.photos.filter((p) => set.has(p.id)).map((p) => p.image_url).slice(0, 5);
+    }
+    return bundle.photos.slice(0, 4).map((p) => p.image_url);
+  }, [bundle, expansion]);
+
+  const handleSelectHubDoor = useCallback(
+    (door: 'cinema' | 'conversation' | 'train') => {
+      audioEngine.playSfx('button_click');
+      if (door === 'cinema') {
+        setCinemaError(null);
+        setCinemaPhase('entering');
+        analyticsTracker.updateCinemaMetrics({ entered: true });
+        analyticsTracker.logExpansionEvent('cinema_entered', 'cinema');
+        setScene('cinema');
+      } else if (door === 'conversation') {
+        convStartMsRef.current = Date.now();
+        analyticsTracker.updateConversationMetrics({ entered: true });
+        analyticsTracker.logExpansionEvent('conversation_room_entered', 'conversation_room');
+        setArchiveOpen(false);
+        setScene('conversation_room');
+      } else {
+        analyticsTracker.logExpansionEvent('final_room_inspected', 'hub', { unlocked: trainUnlocked });
+        if (trainUnlocked) {
+          trainStartMsRef.current = Date.now();
+          analyticsTracker.updateTrainMetrics({ unlocked: true, entered: true });
+          analyticsTracker.logExpansionEvent('final_room_unlocked', 'hub');
+          analyticsTracker.logExpansionEvent('final_room_entered', 'train_station');
+          setScene('train_station');
+        } else {
+          analyticsTracker.logExpansionEvent('final_room_locked', 'hub', {
+            cinema_completed: cinemaCompleted,
+            conversation_completed: conversationCompleted,
+          });
+          setHubNotice('Complete both the Vintage Cinema and Conversation Archive to unlock The Last Train of 2026.');
+          window.setTimeout(() => setHubNotice(null), 4200);
+        }
+      }
+    },
+    [trainUnlocked, cinemaCompleted, conversationCompleted]
+  );
+
   const handleAdvanceScene = useCallback(() => {
     audioEngine.playSfx('button_click');
     setScene((prev) => {
@@ -273,10 +370,15 @@ export const PublicExperience: React.FC<PublicExperienceProps> = ({ draftPreview
       if (prev === 'gallery') return 'pink_carpet';
       if (prev === 'pink_carpet') return 'yes';
       if (prev === 'yes') return 'letter';
-      if (prev === 'letter') return bundle?.settings.final_scene_enabled ? 'final' : 'letter';
+      if (prev === 'letter') {
+        if (expansion?.settings.hub_enabled !== false) return 'hub';
+        return bundle?.settings.final_scene_enabled ? 'final' : 'letter';
+      }
+      if (prev === 'cinema' || prev === 'conversation_room') return 'hub';
+      if (prev === 'train_station') return 'final';
       return prev;
     });
-  }, [bundle]);
+  }, [bundle, expansion]);
 
   const handlePressYes = useCallback(() => {
     audioEngine.unlock();
@@ -303,6 +405,17 @@ export const PublicExperience: React.FC<PublicExperienceProps> = ({ draftPreview
     setGalleryProgress(0);
     setSecretUnlocked(false);
     setShowPinVault(false);
+    setCinemaCompleted(false);
+    setConversationCompleted(false);
+    setCinemaPhase('');
+    setCinemaError(null);
+    setArchiveOpen(false);
+    setTrainPhase('');
+    try {
+      sessionStorage.removeItem(ROOM_STATE_KEY);
+    } catch {
+      // ignore
+    }
     setFinaleTime(0);
     finaleAudioPeakFiredRef.current = false;
     finaleAudioFadeFiredRef.current = false;
@@ -367,8 +480,78 @@ export const PublicExperience: React.FC<PublicExperienceProps> = ({ draftPreview
       onModelError: () => {
         setLoadFailed(true);
       },
+      onSelectHubDoor: (door: 'cinema' | 'conversation' | 'train') => handleSelectHubDoor(door),
+      onCinemaPhase: (phase: string) => {
+        setCinemaPhase(phase);
+        if (phase === 'walking') analyticsTracker.logExpansionEvent('cinema_walking', 'cinema');
+        if (phase === 'seated') analyticsTracker.logExpansionEvent('cinema_seated', 'cinema');
+        if (phase === 'projector_started') analyticsTracker.logExpansionEvent('cinema_projector_started', 'cinema');
+        if (phase === 'movie_replayed') {
+          analyticsTracker.updateCinemaMetrics({ replayInc: true });
+          analyticsTracker.logExpansionEvent('cinema_movie_replayed', 'cinema');
+        }
+        if (phase === 'mark_pov_started') analyticsTracker.logExpansionEvent('cinema_mark_pov_started', 'cinema');
+        if (phase === 'milly_pov_started') {
+          analyticsTracker.logExpansionEvent('cinema_mark_pov_completed', 'cinema');
+          analyticsTracker.logExpansionEvent('cinema_milly_pov_started', 'cinema');
+        }
+        if (phase === 'third_person_restored') {
+          analyticsTracker.logExpansionEvent('cinema_milly_pov_completed', 'cinema');
+          analyticsTracker.logExpansionEvent('cinema_third_person_restored', 'cinema');
+        }
+        if (phase === 'stood_up') analyticsTracker.logExpansionEvent('cinema_stood_up', 'cinema');
+        if (phase === 'completed') {
+          setCinemaCompleted(true);
+          analyticsTracker.updateCinemaMetrics({ completed: true, povCompleted: true });
+          analyticsTracker.logExpansionEvent('cinema_completed', 'cinema');
+        }
+      },
+      onCinemaMovieStarted: () => {
+        analyticsTracker.updateCinemaMetrics({ movieStarted: true });
+        analyticsTracker.logExpansionEvent('cinema_movie_started', 'cinema');
+      },
+      onCinemaMovieProgress: (sec: number) => {
+        analyticsTracker.updateCinemaMetrics({ movieSecSet: sec });
+      },
+      onCinemaMovieEnded: () => {
+        analyticsTracker.updateCinemaMetrics({ movieCompleted: true });
+        analyticsTracker.logExpansionEvent('cinema_movie_completed', 'cinema');
+        setCinemaMovieEndedNonce((n) => n + 1);
+      },
+      onCinemaMovieError: (msg: string) => {
+        setCinemaError(msg);
+      },
+      onOpenArchive: () => {
+        analyticsTracker.logExpansionEvent('conversation_archive_activated', 'conversation_room');
+        setArchiveOpen(true);
+      },
+      onTrainPhase: (phase: string) => {
+        setTrainPhase(phase);
+        if (phase === 'doors_opened') analyticsTracker.logExpansionEvent('train_doors_opened', 'train_station');
+        if (phase === 'boarded') {
+          analyticsTracker.updateTrainMetrics({ boarded: true });
+          analyticsTracker.logExpansionEvent('train_boarded', 'train_station');
+          analyticsTracker.logExpansionEvent('train_seated', 'train_station');
+        }
+        if (phase === 'departed') {
+          analyticsTracker.updateTrainMetrics({ departed: true });
+          analyticsTracker.logExpansionEvent('train_departed', 'train_station');
+        }
+        if (phase === 'arrived') {
+          analyticsTracker.updateTrainMetrics({ arrived: true });
+          analyticsTracker.logExpansionEvent('train_arrived', 'train_station');
+          analyticsTracker.logExpansionEvent('train_sunset_transition_started', 'train_station');
+        }
+      },
+      onTrainComplete: () => {
+        const dur = Math.max(1, Math.round((Date.now() - trainStartMsRef.current) / 1000));
+        analyticsTracker.updateTrainMetrics({ completed: true, secInc: dur });
+        analyticsTracker.logExpansionEvent('train_exited', 'train_station', {}, dur);
+        analyticsTracker.logExpansionEvent('finale_reached', 'final');
+        setScene('final');
+      },
     }),
-    []
+    [handleSelectHubDoor]
   );
 
   const loadingMessages = bundle
@@ -425,6 +608,13 @@ export const PublicExperience: React.FC<PublicExperienceProps> = ({ draftPreview
               analyticsTracker.trackPinPromptOpened(getSecretFrameIndex(bundle.photos.length) + 1);
               setShowPinVault(true);
             }}
+            cinemaConfig={expansion?.cinema || null}
+            cinemaCompleted={cinemaCompleted}
+            conversationCompleted={conversationCompleted}
+            trainUnlocked={trainUnlocked}
+            cinemaMovieEndedNonce={cinemaMovieEndedNonce}
+            cinemaReplayNonce={cinemaReplayNonce}
+            trainMemoryPhotoUrls={trainMemoryPhotoUrls}
           />
         </CanvasErrorBoundary>
       )}
@@ -451,7 +641,11 @@ export const PublicExperience: React.FC<PublicExperienceProps> = ({ draftPreview
           {bundle.settings.skip_enabled &&
             scene !== 'pink_carpet' &&
             scene !== 'yes' &&
-            scene !== 'letter' && (
+            scene !== 'letter' &&
+            scene !== 'hub' &&
+            scene !== 'cinema' &&
+            scene !== 'conversation_room' &&
+            scene !== 'train_station' && (
               <button
                 type="button"
                 onClick={handleAdvanceScene}
@@ -492,6 +686,194 @@ export const PublicExperience: React.FC<PublicExperienceProps> = ({ draftPreview
           inputRef={walkInputRef}
         />
       )}
+
+      {/* ================= EXPANSION OVERLAYS ================= */}
+      {/* Atrium Hub: Touch-friendly destination cards matching the 3 ornate doors */}
+      {scene === 'hub' && (
+        <div className="pointer-events-none fixed inset-x-0 bottom-0 z-30 flex flex-col items-center gap-3 px-4 pb-5 safe-area-pad">
+          {hubNotice && (
+            <div className="animate-spring-pop rounded-2xl border border-gold-400/50 bg-burgundy-950/90 px-4 py-2 text-center text-xs text-gold-100 shadow-luxury">
+              {hubNotice}
+            </div>
+          )}
+          <div className="pointer-events-auto flex flex-wrap items-center justify-center gap-2.5 sm:gap-3.5">
+            <button
+              type="button"
+              onClick={() => handleSelectHubDoor('cinema')}
+              className="inline-flex items-center gap-2 rounded-full border border-gold-400/45 bg-burgundy-950/85 px-4 py-2 text-xs font-medium text-gold-100 shadow-lg backdrop-blur-md transition hover:border-gold-300 active:scale-95"
+            >
+              <Film className="h-3.5 w-3.5 text-gold-300" />
+              <span>Vintage Cinema</span>
+              {cinemaCompleted && <CheckCircle2 className="h-3.5 w-3.5 text-emerald-300" />}
+            </button>
+            <button
+              type="button"
+              onClick={() => handleSelectHubDoor('train')}
+              className={`inline-flex items-center gap-2 rounded-full border px-5 py-2.5 text-xs font-semibold shadow-lg backdrop-blur-md transition active:scale-95 ${
+                trainUnlocked
+                  ? 'border-gold-300 bg-gradient-to-b from-gold-300 to-gold-500 text-burgundy-950'
+                  : 'border-gold-400/30 bg-burgundy-950/80 text-cream-300/75'
+              }`}
+            >
+              {trainUnlocked ? <TrainFront className="h-3.5 w-3.5" /> : <Lock className="h-3.5 w-3.5" />}
+              <span>{trainUnlocked ? 'Board The Last Train' : 'The Last Train (Locked)'}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => handleSelectHubDoor('conversation')}
+              className="inline-flex items-center gap-2 rounded-full border border-gold-400/45 bg-burgundy-950/85 px-4 py-2 text-xs font-medium text-gold-100 shadow-lg backdrop-blur-md transition hover:border-gold-300 active:scale-95"
+            >
+              <MessageSquare className="h-3.5 w-3.5 text-gold-300" />
+              <span>Conversation Archive</span>
+              {conversationCompleted && <CheckCircle2 className="h-3.5 w-3.5 text-emerald-300" />}
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Vintage Cinema Discreet Controls */}
+      {scene === 'cinema' && (
+        <div className="pointer-events-none fixed inset-x-0 bottom-0 z-30 flex items-center justify-center gap-3 px-4 pb-5 safe-area-pad">
+          {cinemaError && (
+            <div className="pointer-events-auto rounded-2xl border border-amber-400/45 bg-burgundy-950/90 px-4 py-2 text-xs text-amber-100">
+              {cinemaError}
+            </div>
+          )}
+          {!expansion?.cinema.video_url && (
+            <button
+              type="button"
+              onClick={() => {
+                setCinemaCompleted(true);
+                analyticsTracker.updateCinemaMetrics({ completed: true });
+                analyticsTracker.logExpansionEvent('cinema_completed', 'cinema', { empty_fallback: true });
+                setScene('hub');
+              }}
+              className="pointer-events-auto rounded-full border border-gold-400/45 bg-burgundy-950/85 px-4 py-2 text-xs text-gold-100"
+            >
+              No film uploaded yet — Complete &amp; Return
+            </button>
+          )}
+          {cinemaPhase === 'completed' && (
+            <>
+              {expansion?.cinema.video_url && (
+                <button
+                  type="button"
+                  onClick={() => setCinemaReplayNonce((n) => n + 1)}
+                  className="pointer-events-auto inline-flex items-center gap-1.5 rounded-full border border-gold-400/45 bg-burgundy-950/85 px-4 py-2 text-xs text-gold-200 backdrop-blur-md"
+                >
+                  <RefreshCw className="h-3.5 w-3.5" /> Replay Film
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => {
+                  analyticsTracker.logExpansionEvent('cinema_exited', 'cinema');
+                  setScene('hub');
+                }}
+                className="pointer-events-auto inline-flex items-center gap-1.5 rounded-full bg-gold-400 px-5 py-2 text-xs font-semibold text-burgundy-950"
+              >
+                <ArrowLeft className="h-3.5 w-3.5" /> Return to Atrium
+              </button>
+            </>
+          )}
+          {cinemaPhase !== 'completed' && (
+            <button
+              type="button"
+              onClick={() => {
+                analyticsTracker.logExpansionEvent('cinema_exited', 'cinema');
+                setScene('hub');
+              }}
+              className="pointer-events-auto rounded-full border border-cream-200/20 bg-burgundy-950/70 px-3.5 py-1.5 text-[11px] text-cream-200/80 backdrop-blur-md"
+            >
+              Exit Cinema
+            </button>
+          )}
+        </div>
+      )}
+
+      {/* Conversation Archive Room Controls */}
+      {scene === 'conversation_room' && (
+        <div className="pointer-events-none fixed inset-x-0 bottom-0 z-30 flex items-center justify-center gap-3 px-4 pb-5 safe-area-pad">
+          <button
+            type="button"
+            onClick={() => {
+              analyticsTracker.logExpansionEvent('conversation_archive_activated', 'conversation_room');
+              setArchiveOpen(true);
+            }}
+            className="pointer-events-auto inline-flex items-center gap-2 rounded-full bg-gradient-to-b from-gold-300 to-gold-500 px-5 py-2.5 text-xs font-semibold text-burgundy-950 shadow-gold"
+          >
+            <MessageSquare className="h-4 w-4" /> Open Conversation Archive
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              const sec = Math.max(1, Math.round((Date.now() - convStartMsRef.current) / 1000));
+              analyticsTracker.updateConversationMetrics({ secInc: sec });
+              analyticsTracker.logExpansionEvent('conversation_room_exited', 'conversation_room', {}, sec);
+              setArchiveOpen(false);
+              setScene('hub');
+            }}
+            className="pointer-events-auto inline-flex items-center gap-1.5 rounded-full border border-gold-400/35 bg-burgundy-950/80 px-4 py-2 text-xs text-cream-100"
+          >
+            <ArrowLeft className="h-3.5 w-3.5" /> Return to Atrium
+          </button>
+        </div>
+      )}
+
+      {/* Subtle Train Journey status caption */}
+      {scene === 'train_station' && trainPhase === 'departed' && (
+        <div className="pointer-events-none fixed inset-x-0 bottom-0 z-30 flex justify-center pb-5 safe-area-pad">
+          <p className="rounded-full border border-gold-400/30 bg-burgundy-950/75 px-5 py-1.5 font-display text-sm italic text-gold-200 backdrop-blur-md">
+            The Last Train of 2026
+          </p>
+        </div>
+      )}
+
+      {/* Immersive Style-C WhatsApp Archive Overlay */}
+      <ConversationArchiveOverlay
+        open={archiveOpen && scene === 'conversation_room'}
+        collections={expansion?.collections || []}
+        messages={expansion?.messages || []}
+        screenshots={expansion?.screenshots || []}
+        completionMode={expansion?.settings.conversation_completion_mode || 'end_of_collection'}
+        alreadyCompleted={conversationCompleted}
+        onClose={() => setArchiveOpen(false)}
+        onOpenCollection={(col) => {
+          analyticsTracker.updateConversationMetrics({ collectionOpenInc: true });
+          analyticsTracker.logExpansionEvent('conversation_collection_opened', 'conversation_room', {
+            collection_id: col.id,
+          });
+        }}
+        onCloseCollection={(col, sec) => {
+          analyticsTracker.updateConversationMetrics({ secInc: sec });
+          analyticsTracker.logExpansionEvent(
+            'conversation_collection_closed',
+            'conversation_room',
+            { collection_id: col.id },
+            sec
+          );
+        }}
+        onViewScreenshot={(shot) => {
+          analyticsTracker.updateConversationMetrics({ screenshotViewInc: true });
+          analyticsTracker.logExpansionEvent('conversation_screenshot_opened', 'conversation_room', {
+            screenshot_id: shot.id,
+            collection_id: shot.collection_id,
+          });
+          analyticsTracker.logExpansionEvent('conversation_screenshot_viewed', 'conversation_room', {
+            screenshot_id: shot.id,
+          });
+        }}
+        onReachedEnd={(col) => {
+          analyticsTracker.logExpansionEvent('conversation_collection_end_reached', 'conversation_room', {
+            collection_id: col.id,
+          });
+        }}
+        onRoomCompleted={() => {
+          setConversationCompleted(true);
+          analyticsTracker.updateConversationMetrics({ completed: true });
+          analyticsTracker.logExpansionEvent('conversation_room_completed', 'conversation_room');
+        }}
+      />
 
       {/* Secret Final Memory 4-Digit PIN Vault (Hint: "when it all began", PIN: 7924) */}
       <PinVaultModal

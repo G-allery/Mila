@@ -25,6 +25,11 @@ import {
   GoldenParticles,
 } from './CelebrationEffects';
 import { FINALE_TIMELINE, SunsetFinaleScene } from './SunsetFinaleScene';
+import { AtriumHubScene } from './AtriumHubScene';
+import { VintageCinemaScene } from './VintageCinemaScene';
+import { ConversationRoomScene } from './ConversationRoomScene';
+import { TrainStationScene } from './TrainStationScene';
+import type { CinemaConfig } from '../types/expansion';
 
 export interface SceneChoreographyCallbacks {
   onBouquetStep?: (step: 'approach' | 'kneel' | 'receive' | 'stand' | 'done') => void;
@@ -37,6 +42,15 @@ export interface SceneChoreographyCallbacks {
   onModelProgress?: (who: 'mark' | 'milly', pct: number) => void;
   onModelLoaded?: (who: 'mark' | 'milly') => void;
   onModelError?: (who: 'mark' | 'milly', err: Error) => void;
+  onSelectHubDoor?: (door: 'cinema' | 'conversation' | 'train') => void;
+  onCinemaPhase?: (phase: string) => void;
+  onCinemaMovieStarted?: () => void;
+  onCinemaMovieProgress?: (sec: number) => void;
+  onCinemaMovieEnded?: () => void;
+  onCinemaMovieError?: (msg: string) => void;
+  onOpenArchive?: () => void;
+  onTrainPhase?: (phase: string) => void;
+  onTrainComplete?: () => void;
 }
 
 interface DirectorProps {
@@ -52,6 +66,13 @@ interface DirectorProps {
   replayNonce: number;
   secretUnlocked: boolean;
   onRequestUnlockSecret: () => void;
+  cinemaConfig?: CinemaConfig | null;
+  cinemaCompleted?: boolean;
+  conversationCompleted?: boolean;
+  trainUnlocked?: boolean;
+  cinemaMovieEndedNonce?: number;
+  cinemaReplayNonce?: number;
+  trainMemoryPhotoUrls?: string[];
 }
 
 const SceneDirector: React.FC<DirectorProps> = ({
@@ -67,6 +88,13 @@ const SceneDirector: React.FC<DirectorProps> = ({
   replayNonce,
   secretUnlocked,
   onRequestUnlockSecret,
+  cinemaConfig = null,
+  cinemaCompleted = false,
+  conversationCompleted = false,
+  trainUnlocked = false,
+  cinemaMovieEndedNonce = 0,
+  cinemaReplayNonce = 0,
+  trainMemoryPhotoUrls = [],
 }) => {
   const { camera, scene: threeScene, gl } = useThree();
   const metrics = useMemo(() => getGalleryMetrics(photos.length), [photos.length]);
@@ -81,8 +109,19 @@ const SceneDirector: React.FC<DirectorProps> = ({
 
   const [markAnim, setMarkAnim] = useState<CharacterAnimState>('idle');
   const [millyAnim, setMillyAnim] = useState<CharacterAnimState>('idle');
+  const [markHeadYaw, setMarkHeadYaw] = useState(0);
+  const [millyHeadYaw, setMillyHeadYaw] = useState(0);
   const [bouquetVisible, setBouquetVisible] = useState(false);
   const [activePhotoIndex, setActivePhotoIndex] = useState(-1);
+  const [cinemaDoorsClosed, setCinemaDoorsClosed] = useState(false);
+  const [cinemaMoviePlaying, setCinemaMoviePlaying] = useState(false);
+  const [cinemaFadeBlack, setCinemaFadeBlack] = useState(0);
+  const cinemaLightsRef = useRef(1.0);
+  const cinemaPhaseRef = useRef<string>('');
+  const cinemaPostEndTimerRef = useRef<number>(-1);
+  const trainJourneyRef = useRef(0);
+  const trainPhaseRef = useRef<string>('');
+  const [trainDoorsOpen, setTrainDoorsOpen] = useState(false);
 
   const camPosTarget = useRef(new THREE.Vector3(0, 2.35, -3.4));
   const camLookTarget = useRef(new THREE.Vector3(0, 1.5, 2.2));
@@ -266,10 +305,61 @@ const SceneDirector: React.FC<DirectorProps> = ({
     lastFinaleEmitRef.current = -1;
     enteredRoomRef.current = false;
     markWaitingAtDoorRef.current = false;
+    setMarkHeadYaw(0);
+    setMillyHeadYaw(0);
+    cinemaPhaseRef.current = '';
+    cinemaPostEndTimerRef.current = -1;
+    setCinemaDoorsClosed(false);
+    setCinemaMoviePlaying(false);
+    setCinemaFadeBlack(0);
+    cinemaLightsRef.current = 1.0;
+    trainPhaseRef.current = '';
+    trainJourneyRef.current = 0;
+    setTrainDoorsOpen(false);
     onSetFocusedFrameIndex(null);
     callbacks.onFocusFrameChange?.(null, Math.max(MIN_PICTURE_FRAMES, photos.length));
 
-    if (scene === 'opening') {
+    if (scene === 'hub') {
+      setBouquetVisible(false);
+      setMarkAnim('idle');
+      setMillyAnim('idle');
+      markPosTarget.current.set(-0.75, 0, -1.2);
+      millyPosTarget.current.set(0.75, 0, -1.2);
+      markRotTarget.current = 0;
+      millyRotTarget.current = 0;
+      if (markGroupRef.current) markGroupRef.current.position.set(-0.75, 0, -1.2);
+      if (millyGroupRef.current) millyGroupRef.current.position.set(0.75, 0, -1.2);
+    } else if (scene === 'cinema') {
+      setBouquetVisible(false);
+      setMarkAnim('walk');
+      setMillyAnim('walk');
+      markPosTarget.current.set(-0.58, 0, -5.8);
+      millyPosTarget.current.set(0.58, 0, -5.8);
+      markRotTarget.current = 0;
+      millyRotTarget.current = 0;
+      if (markGroupRef.current) markGroupRef.current.position.set(-0.58, 0, -5.8);
+      if (millyGroupRef.current) millyGroupRef.current.position.set(0.58, 0, -5.8);
+    } else if (scene === 'conversation_room') {
+      setBouquetVisible(false);
+      setMarkAnim('idle');
+      setMillyAnim('idle');
+      markPosTarget.current.set(-1.35, 0, 1.3);
+      millyPosTarget.current.set(1.35, 0, 1.3);
+      markRotTarget.current = 0.25;
+      millyRotTarget.current = -0.25;
+      if (markGroupRef.current) markGroupRef.current.position.set(-1.35, 0, 1.3);
+      if (millyGroupRef.current) millyGroupRef.current.position.set(1.35, 0, 1.3);
+    } else if (scene === 'train_station') {
+      setBouquetVisible(false);
+      setMarkAnim('walk');
+      setMillyAnim('walk');
+      markPosTarget.current.set(-0.72, 0, -2.2);
+      millyPosTarget.current.set(0.72, 0, -2.2);
+      markRotTarget.current = 0;
+      millyRotTarget.current = 0;
+      if (markGroupRef.current) markGroupRef.current.position.set(-0.72, 0, -2.2);
+      if (millyGroupRef.current) millyGroupRef.current.position.set(0.72, 0, -2.2);
+    } else if (scene === 'opening') {
       setActivePhotoIndex(-1);
       setBouquetVisible(false);
       setMarkAnim('idle');
@@ -355,6 +445,32 @@ const SceneDirector: React.FC<DirectorProps> = ({
     }
   }, [focusedFrameIndex, frameSlots]);
 
+  // Trigger Cinema ending POV sequence right when the uploaded movie finishes
+  useEffect(() => {
+    if (scene === 'cinema' && cinemaMovieEndedNonce > 0) {
+      setCinemaMoviePlaying(false);
+      cinemaPostEndTimerRef.current = 0;
+      cinemaPhaseRef.current = 'movie_ended';
+      callbacks.onCinemaPhase?.('movie_ended');
+    }
+  }, [cinemaMovieEndedNonce, scene, callbacks]);
+
+  // Allow discreet movie replay without repeating the entrance walk!
+  useEffect(() => {
+    if (scene === 'cinema' && cinemaReplayNonce > 0) {
+      cinemaPostEndTimerRef.current = -1;
+      setCinemaFadeBlack(0);
+      cinemaLightsRef.current = 0.14;
+      setMarkHeadYaw(0);
+      setMillyHeadYaw(0);
+      setMarkAnim('sit');
+      setMillyAnim('sit');
+      cinemaPhaseRef.current = 'playing';
+      setCinemaMoviePlaying(true);
+      callbacks.onCinemaPhase?.('movie_replayed');
+    }
+  }, [cinemaReplayNonce, scene, callbacks]);
+
   // Pre-allocated color objects (zero GC per frame)
   const bgGalleryColor = useMemo(() => new THREE.Color('#21060f'), []);
   const bgFinaleColor = useMemo(() => new THREE.Color('#090c1a'), []);
@@ -369,6 +485,160 @@ const SceneDirector: React.FC<DirectorProps> = ({
       threeScene.background.lerp(targetBg, dt * 2.5);
     } else {
       threeScene.background = targetBg.clone();
+    }
+
+    // ================= NEW EXPANSION SCENES =================
+    if (scene === 'hub') {
+      camPosTarget.current.set(0, 2.75, -6.2);
+      camLookTarget.current.set(0, 2.5, 5.4);
+      markRotTarget.current = Math.sin(t * 0.4) * 0.08;
+      millyRotTarget.current = -Math.sin(t * 0.4) * 0.08;
+    }
+
+    if (scene === 'conversation_room') {
+      camPosTarget.current.set(Math.sin(t * 0.14) * 0.9, 2.35, -3.2);
+      camLookTarget.current.set(0, 1.55, 3.4);
+    }
+
+    if (scene === 'cinema') {
+      const s = sceneTimerRef.current;
+      if (cinemaPostEndTimerRef.current >= 0) {
+        cinemaPostEndTimerRef.current += dt;
+        const p = cinemaPostEndTimerRef.current;
+        if (p < 1.6) {
+          setCinemaFadeBlack(THREE.MathUtils.clamp(p / 1.4, 0, 1));
+          cinemaLightsRef.current = THREE.MathUtils.lerp(cinemaLightsRef.current, 0.08, dt * 1.5);
+          setMarkHeadYaw(0);
+          setMillyHeadYaw(0);
+        } else if (p < 5.0) {
+          if (cinemaPhaseRef.current !== 'mark_pov') {
+            cinemaPhaseRef.current = 'mark_pov';
+            callbacks.onCinemaPhase?.('mark_pov_started');
+          }
+          camPosTarget.current.set(-0.56, 1.18, 0.36);
+          camLookTarget.current.set(0.58, 1.14, 0.38);
+          setMarkHeadYaw(0);
+          setMillyHeadYaw(0.85);
+        } else if (p < 8.4) {
+          if (cinemaPhaseRef.current !== 'milly_pov') {
+            cinemaPhaseRef.current = 'milly_pov';
+            callbacks.onCinemaPhase?.('milly_pov_started');
+          }
+          camPosTarget.current.set(0.56, 1.12, 0.36);
+          camLookTarget.current.set(-0.58, 1.16, 0.38);
+          setMillyHeadYaw(0);
+          setMarkHeadYaw(-0.85);
+        } else if (p < 10.6) {
+          if (cinemaPhaseRef.current !== 'third_person') {
+            cinemaPhaseRef.current = 'third_person';
+            callbacks.onCinemaPhase?.('third_person_restored');
+          }
+          setMarkHeadYaw(0);
+          setMillyHeadYaw(0);
+          camPosTarget.current.set(0, 2.05, -2.55);
+          camLookTarget.current.set(0, 1.35, 3.0);
+        } else if (p < 12.8) {
+          if (cinemaPhaseRef.current !== 'stand_up') {
+            cinemaPhaseRef.current = 'stand_up';
+            setMarkAnim('idle');
+            setMillyAnim('idle');
+            setCinemaDoorsClosed(false);
+            callbacks.onCinemaPhase?.('stood_up');
+          }
+          cinemaLightsRef.current = THREE.MathUtils.lerp(cinemaLightsRef.current, 0.92, dt * 1.4);
+          camPosTarget.current.set(0, 2.25, -3.4);
+          camLookTarget.current.set(0, 1.4, 2.2);
+        } else if (cinemaPhaseRef.current !== 'completed') {
+          cinemaPhaseRef.current = 'completed';
+          callbacks.onCinemaPhase?.('completed');
+        }
+      } else {
+        if (s < 3.6) {
+          if (cinemaPhaseRef.current !== 'entering') {
+            cinemaPhaseRef.current = 'entering';
+            setCinemaDoorsClosed(true);
+            callbacks.onCinemaPhase?.('walking');
+          }
+          const k = Math.min(1, s / 3.4);
+          markPosTarget.current.set(-0.58, 0, THREE.MathUtils.lerp(-5.8, 0.22, k));
+          millyPosTarget.current.set(0.58, 0, THREE.MathUtils.lerp(-5.8, 0.22, k));
+          markRotTarget.current = 0;
+          millyRotTarget.current = 0;
+          cinemaLightsRef.current = THREE.MathUtils.lerp(1.0, 0.22, k);
+          camPosTarget.current.set(0, 2.4, THREE.MathUtils.lerp(-6.8, -2.8, k));
+          camLookTarget.current.set(0, 1.9, 6.2);
+        } else if (s < 5.2) {
+          if (cinemaPhaseRef.current !== 'sitting') {
+            cinemaPhaseRef.current = 'sitting';
+            setMarkAnim('sit');
+            setMillyAnim('sit');
+            callbacks.onCinemaPhase?.('seated');
+          }
+          markPosTarget.current.set(-0.58, 0, 0.22);
+          millyPosTarget.current.set(0.58, 0, 0.22);
+          cinemaLightsRef.current = THREE.MathUtils.lerp(cinemaLightsRef.current, 0.12, dt * 2);
+          camPosTarget.current.set(0, 2.02, -2.55);
+          camLookTarget.current.set(0, 3.35, 10.0);
+        } else if (cinemaPhaseRef.current !== 'playing') {
+          cinemaPhaseRef.current = 'playing';
+          cinemaLightsRef.current = 0.1;
+          setCinemaMoviePlaying(true);
+          callbacks.onCinemaPhase?.('projector_started');
+        }
+      }
+    }
+
+    if (scene === 'train_station') {
+      const s = sceneTimerRef.current;
+      if (s < 3.6) {
+        if (trainPhaseRef.current !== 'approach') {
+          trainPhaseRef.current = 'approach';
+          setTrainDoorsOpen(true);
+          callbacks.onTrainPhase?.('doors_opened');
+        }
+        const k = Math.min(1, s / 3.4);
+        markPosTarget.current.set(-0.68, 0, THREE.MathUtils.lerp(-2.2, 2.6, k));
+        millyPosTarget.current.set(0.68, 0, THREE.MathUtils.lerp(-2.2, 2.6, k));
+        markRotTarget.current = 0;
+        millyRotTarget.current = 0;
+        camPosTarget.current.set(-3.2 + k * 2.0, 2.3, -4.8);
+        camLookTarget.current.set(0, 1.8, 3.6);
+      } else if (s < 6.4) {
+        if (trainPhaseRef.current !== 'boarding') {
+          trainPhaseRef.current = 'boarding';
+          setMarkAnim('sit');
+          setMillyAnim('sit');
+          setTrainDoorsOpen(false);
+          callbacks.onTrainPhase?.('boarded');
+        }
+        markPosTarget.current.set(-0.48, 0.35, 4.1);
+        millyPosTarget.current.set(0.48, 0.35, 4.1);
+        camPosTarget.current.set(0, 2.15, 0.8);
+        camLookTarget.current.set(0, 1.85, 6.2);
+      } else if (s < 22.0) {
+        if (trainPhaseRef.current !== 'riding') {
+          trainPhaseRef.current = 'riding';
+          callbacks.onTrainPhase?.('departed');
+        }
+        trainJourneyRef.current = THREE.MathUtils.clamp((s - 6.4) / 15.6, 0, 1);
+        camPosTarget.current.set(Math.sin(t * 0.3) * 0.35, 2.05, 1.35);
+        camLookTarget.current.set(0, 2.35, 12.0);
+      } else if (s < 25.0) {
+        if (trainPhaseRef.current !== 'arrived') {
+          trainPhaseRef.current = 'arrived';
+          setTrainDoorsOpen(true);
+          setMarkAnim('walk');
+          setMillyAnim('walk');
+          callbacks.onTrainPhase?.('arrived');
+        }
+        markPosTarget.current.set(-0.6, 0, 1.5);
+        millyPosTarget.current.set(0.6, 0, 1.5);
+        camPosTarget.current.set(0, 2.2, -3.6);
+        camLookTarget.current.set(0, 1.8, 2.8);
+      } else if (trainPhaseRef.current !== 'done') {
+        trainPhaseRef.current = 'done';
+        callbacks.onTrainComplete?.();
+      }
     }
 
     if (scene === 'opening') {
@@ -730,16 +1000,21 @@ const SceneDirector: React.FC<DirectorProps> = ({
   });
 
   const isFinale = scene === 'final';
+  const isExpansionRoom =
+    scene === 'hub' ||
+    scene === 'cinema' ||
+    scene === 'conversation_room' ||
+    scene === 'train_station';
 
   return (
     <>
-      <color attach="background" args={[isFinale ? '#090c1a' : '#21060f']} />
+      <color attach="background" args={[isFinale ? '#090c1a' : scene === 'cinema' ? '#0d0307' : '#21060f']} />
       <fog
         attach="fog"
-        args={[isFinale ? '#7a434a' : '#260812', isFinale ? 18 : 22, isFinale ? 88 : 96]}
+        args={[isFinale ? '#7a434a' : scene === 'train_station' ? '#140c18' : '#260812', isFinale ? 18 : 22, isFinale ? 88 : 96]}
       />
 
-      {!isFinale && (
+      {!isFinale && !isExpansionRoom && (
         <>
           <ambientLight intensity={0.56} color="#ffe9cc" />
           <hemisphereLight args={['#ffecd2', '#3a0b1a', 0.62]} />
@@ -751,50 +1026,95 @@ const SceneDirector: React.FC<DirectorProps> = ({
           <Environment preset="lobby" environmentIntensity={0.42} />
         </>
       )}
+      {isExpansionRoom && (
+        <>
+          <ambientLight intensity={scene === 'cinema' ? 0.22 : 0.48} color="#ffe8cb" />
+          <hemisphereLight args={['#ffecd2', '#260711', scene === 'cinema' ? 0.18 : 0.45]} />
+        </>
+      )}
       {isFinale && <ambientLight intensity={0.28} color="#d9c6be" />}
 
-      <GalleryEnvironment
-        photos={photos}
-        activePhotoIndex={activePhotoIndex}
-        focusedPhotoIndex={focusedFrameIndex ?? -1}
-        secretUnlocked={secretUnlocked}
-        fallbackTitle={fallbackGalleryTitle}
-        isFinale={isFinale}
-        isMobile={isMobile}
-        onSelectFrame={
-          scene === 'gallery'
-            ? (slot) => {
-                if (slot.isSecret && !secretUnlocked) {
-                  onRequestUnlockSecret();
-                } else {
-                  onSetFocusedFrameIndex(slot.index);
-                }
-              }
-            : undefined
-        }
-      />
+      {!isExpansionRoom && (
+        <>
+          <GalleryEnvironment
+            photos={photos}
+            activePhotoIndex={activePhotoIndex}
+            focusedPhotoIndex={focusedFrameIndex ?? -1}
+            secretUnlocked={secretUnlocked}
+            fallbackTitle={fallbackGalleryTitle}
+            isFinale={isFinale}
+            isMobile={isMobile}
+            onSelectFrame={
+              scene === 'gallery'
+                ? (slot) => {
+                    if (slot.isSecret && !secretUnlocked) {
+                      onRequestUnlockSecret();
+                    } else {
+                      onSetFocusedFrameIndex(slot.index);
+                    }
+                  }
+                : undefined
+            }
+          />
 
-      <PinkCarpetStage
-        roomStartZ={metrics.roomStartZ}
-        carpetStartZ={metrics.carpetStartZ}
-        carpetLength={metrics.carpetLength}
-        stageScreenZ={metrics.stageScreenZ}
-        visible={!isFinale}
-      />
+          <PinkCarpetStage
+            roomStartZ={metrics.roomStartZ}
+            carpetStartZ={metrics.carpetStartZ}
+            carpetLength={metrics.carpetLength}
+            stageScreenZ={metrics.stageScreenZ}
+            visible={!isFinale}
+          />
 
-      {!isFinale && (
-        <GoldenParticles
-          count={isMobile ? 110 : 200}
-          spreadX={HALL_WIDTH - 0.8}
-          spreadY={5}
-          spreadZ={metrics.totalGalleryLength}
-          centerZ={metrics.totalGalleryLength / 2 - 2}
-          intensity={0.55}
-        />
+          {!isFinale && (
+            <GoldenParticles
+              count={isMobile ? 110 : 200}
+              spreadX={HALL_WIDTH - 0.8}
+              spreadY={5}
+              spreadZ={metrics.totalGalleryLength}
+              centerZ={metrics.totalGalleryLength / 2 - 2}
+              intensity={0.55}
+            />
+          )}
+
+          <FallingPetals active={scene === 'bouquet'} centerZ={1.95} />
+          <FloatingHearts3D active={scene === 'yes'} centerZ={metrics.stageScreenZ - 3.6} />
+        </>
       )}
 
-      <FallingPetals active={scene === 'bouquet'} centerZ={1.95} />
-      <FloatingHearts3D active={scene === 'yes'} centerZ={metrics.stageScreenZ - 3.6} />
+      <AtriumHubScene
+        active={scene === 'hub'}
+        cinemaCompleted={cinemaCompleted}
+        conversationCompleted={conversationCompleted}
+        trainUnlocked={trainUnlocked}
+        onSelectDoor={(door) => callbacks.onSelectHubDoor?.(door)}
+      />
+
+      <VintageCinemaScene
+        active={scene === 'cinema'}
+        videoUrl={cinemaConfig?.video_url || null}
+        aspectRatio={cinemaConfig?.aspect_ratio || 1.778}
+        replayMovieNonce={cinemaReplayNonce}
+        onMovieStarted={() => callbacks.onCinemaMovieStarted?.()}
+        onMovieProgress={(sec) => callbacks.onCinemaMovieProgress?.(sec)}
+        onMovieEnded={() => callbacks.onCinemaMovieEnded?.()}
+        onMovieError={(msg) => callbacks.onCinemaMovieError?.(msg)}
+        onLightsFactorRef={cinemaLightsRef}
+        doorsClosed={cinemaDoorsClosed}
+        moviePlaying={cinemaMoviePlaying}
+        fadeScreenBlack={cinemaFadeBlack}
+      />
+
+      <ConversationRoomScene
+        active={scene === 'conversation_room'}
+        onOpenArchive={() => callbacks.onOpenArchive?.()}
+      />
+
+      <TrainStationScene
+        active={scene === 'train_station'}
+        journeyProgressRef={trainJourneyRef}
+        doorsOpen={trainDoorsOpen}
+        memoryPhotoUrls={trainMemoryPhotoUrls}
+      />
 
       <SunsetFinaleScene active={isFinale} elapsedRef={finaleElapsedRef} />
 
@@ -803,6 +1123,7 @@ const SceneDirector: React.FC<DirectorProps> = ({
         role="mark"
         targetHeight={1.78}
         animState={markAnim}
+        headYawTarget={markHeadYaw}
         position={[-0.68, 0, 1.9]}
         rotationY={Math.PI * 0.2}
         groupRef={markGroupRef}
@@ -816,6 +1137,7 @@ const SceneDirector: React.FC<DirectorProps> = ({
         role="milly"
         targetHeight={1.65}
         animState={millyAnim}
+        headYawTarget={millyHeadYaw}
         position={[0.68, 0, 1.9]}
         rotationY={-Math.PI * 0.2}
         groupRef={millyGroupRef}
@@ -825,7 +1147,7 @@ const SceneDirector: React.FC<DirectorProps> = ({
       />
 
       <Bouquet3D
-        visible={bouquetVisible}
+        visible={bouquetVisible && !isExpansionRoom}
         position={[0, 1.05, 1.95]}
         scale={1.08}
         bouquetRef={bouquetRef}
@@ -847,6 +1169,13 @@ interface ExperienceCanvasProps {
   replayNonce: number;
   secretUnlocked: boolean;
   onRequestUnlockSecret: () => void;
+  cinemaConfig?: CinemaConfig | null;
+  cinemaCompleted?: boolean;
+  conversationCompleted?: boolean;
+  trainUnlocked?: boolean;
+  cinemaMovieEndedNonce?: number;
+  cinemaReplayNonce?: number;
+  trainMemoryPhotoUrls?: string[];
 }
 
 export const ExperienceCanvas: React.FC<ExperienceCanvasProps> = (props) => {

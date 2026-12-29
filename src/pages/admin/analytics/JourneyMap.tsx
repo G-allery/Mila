@@ -110,6 +110,75 @@ export const JourneyMap: React.FC<JourneyMapProps> = ({
         </div>
       )}
 
+      {/* Extended Post-Gallery Branching Route */}
+      <div className="rounded-2xl border border-gold-400/20 bg-burgundy-950/60 p-4">
+        <p className="mb-2 text-[10px] font-semibold uppercase tracking-wider text-gold-200/80">
+          The Last Memories Progression
+        </p>
+        <div className="flex flex-wrap items-center gap-2 text-[11px]">
+          <span className="rounded-lg border border-gold-400/40 bg-burgundy-900 px-2.5 py-1 text-cream-100">
+            Memory Gallery
+          </span>
+          <ArrowRight className="h-3 w-3 text-cream-300/40" />
+          <span
+            className={`rounded-lg border px-2.5 py-1 ${
+              session.cinema_completed
+                ? 'border-emerald-400/50 bg-emerald-500/15 text-emerald-100'
+                : session.cinema_entered
+                ? 'border-amber-400/45 bg-amber-500/15 text-amber-100'
+                : 'border-cream-200/15 bg-burgundy-900/50 text-cream-300/50'
+            }`}
+          >
+            Cinema {session.cinema_completed ? '✓' : session.cinema_entered ? '(started)' : '(skipped)'}
+          </span>
+          <span className="text-cream-300/40">/</span>
+          <span
+            className={`rounded-lg border px-2.5 py-1 ${
+              session.conversation_completed
+                ? 'border-emerald-400/50 bg-emerald-500/15 text-emerald-100'
+                : session.conversation_entered
+                ? 'border-amber-400/45 bg-amber-500/15 text-amber-100'
+                : 'border-cream-200/15 bg-burgundy-900/50 text-cream-300/50'
+            }`}
+          >
+            Conversations{' '}
+            {session.conversation_completed ? '✓' : session.conversation_entered ? '(started)' : '(skipped)'}
+          </span>
+          <ArrowRight className="h-3 w-3 text-cream-300/40" />
+          <span
+            className={`rounded-lg border px-2.5 py-1 ${
+              session.final_room_unlocked
+                ? 'border-gold-300/60 bg-gold-400/15 text-gold-100'
+                : 'border-cream-200/15 bg-burgundy-900/50 text-cream-300/50'
+            }`}
+          >
+            Final Room {session.final_room_unlocked ? 'Unlocked' : 'Locked'}
+          </span>
+          <ArrowRight className="h-3 w-3 text-cream-300/40" />
+          <span
+            className={`rounded-lg border px-2.5 py-1 ${
+              session.train_completed
+                ? 'border-emerald-400/50 bg-emerald-500/15 text-emerald-100'
+                : session.train_boarded
+                ? 'border-amber-400/45 bg-amber-500/15 text-amber-100'
+                : 'border-cream-200/15 bg-burgundy-900/50 text-cream-300/50'
+            }`}
+          >
+            Last Train {session.train_completed ? 'Arrived ✓' : session.train_boarded ? '(riding)' : '—'}
+          </span>
+          <ArrowRight className="h-3 w-3 text-cream-300/40" />
+          <span
+            className={`rounded-lg border px-2.5 py-1 ${
+              session.experience_completed
+                ? 'border-emerald-400/50 bg-emerald-500/15 text-emerald-100'
+                : 'border-cream-200/15 bg-burgundy-900/50 text-cream-300/50'
+            }`}
+          >
+            Sunset Finale {session.experience_completed ? '✓' : '—'}
+          </span>
+        </div>
+      </div>
+
       {/* Clicked frame inspector */}
       {selectedFrame !== null && (
         <div className="rounded-2xl border border-gold-400/35 bg-burgundy-900/90 p-4 text-xs">

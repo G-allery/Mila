@@ -11,6 +11,7 @@ export type CharacterAnimState =
   | 'walk'
   | 'kneel'
   | 'standUp'
+  | 'sit'
   | 'offerBouquet'
   | 'receiveBouquet'
   | 'happy'
