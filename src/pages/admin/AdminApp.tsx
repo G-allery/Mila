@@ -4,6 +4,7 @@ import {
   CheckCircle2,
   ExternalLink,
   FileText,
+  Heart,
   Image as ImageIcon,
   LayoutDashboard,
   LogOut,
@@ -26,10 +27,12 @@ import { MusicManager } from './MusicManager';
 import { SettingsManager } from './SettingsManager';
 import { VisitorAnalytics } from './analytics/VisitorAnalytics';
 import { CinemaManager } from './CinemaManager';
+import { SpecialJourneyManager } from './SpecialJourneyManager';
 
 type AdminTab =
   | 'overview'
   | 'analytics'
+  | 'special_journey'
   | 'texts'
   | 'gallery'
   | 'train'
@@ -40,6 +43,7 @@ type AdminTab =
 const NAV_ITEMS: { id: AdminTab; label: string; icon: React.FC<{ className?: string }> }[] = [
   { id: 'overview', label: 'Overview', icon: LayoutDashboard },
   { id: 'analytics', label: 'Visitor Analytics', icon: BarChart3 },
+  { id: 'special_journey', label: 'Special Journey', icon: Heart },
   { id: 'train', label: 'Last Train', icon: TrainFront },
   { id: 'texts', label: 'Texts', icon: Type },
   { id: 'gallery', label: 'Gallery', icon: ImageIcon },
@@ -214,6 +218,7 @@ export const AdminApp: React.FC = () => {
               <AdminOverview onNavigate={setActiveTab} onNotify={notify} />
             )}
             {activeTab === 'analytics' && <VisitorAnalytics onNotify={notify} />}
+            {activeTab === 'special_journey' && <SpecialJourneyManager onNotify={notify} />}
             {activeTab === 'train' && <CinemaManager onNotify={notify} />}
             {activeTab === 'texts' && <TextsManager onNotify={notify} />}
             {activeTab === 'gallery' && <GalleryManager onNotify={notify} />}

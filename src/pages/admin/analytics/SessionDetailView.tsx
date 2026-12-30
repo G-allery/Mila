@@ -309,8 +309,27 @@ export const SessionDetailView: React.FC<SessionDetailViewProps> = ({
         <JourneyMap session={session} frames={frames} totalFrameCount={totalFrameCount} />
       </div>
 
-      {/* Letter Reading & Last Train Detail Cards */}
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 text-xs">
+      {/* Letter Reading, Special Journey & Last Train Detail Cards */}
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-3 text-xs">
+        <div className="rounded-2xl border border-gold-400/20 bg-burgundy-900/70 p-4 space-y-1">
+          <p className="font-display text-lg text-gold-200">Special Journey</p>
+          <p>
+            Keypad unlocked:{' '}
+            {events.some((e) => e.event_type === 'journey_gate_unlocked') ? 'Yes ✓' : 'No'}
+          </p>
+          <p>
+            Keypad attempts: {events.filter((e) => e.event_type === 'journey_gate_attempt').length} (
+            {
+              events.filter(
+                (e) => e.event_type === 'journey_gate_attempt' && e.metadata?.is_correct === false
+              ).length
+            }{' '}
+            wrong)
+          </p>
+          <p>Stars revealed: {events.filter((e) => e.event_type === 'journey_star_revealed').length}</p>
+          <p>Messages sent: {events.filter((e) => e.event_type === 'journey_message_sent').length}</p>
+          <p>Gift opened: {events.some((e) => e.event_type === 'journey_gift_opened') ? 'Yes ✓' : 'No'}</p>
+        </div>
         <div className="rounded-2xl border border-gold-400/20 bg-burgundy-900/70 p-4 space-y-1">
           <p className="font-display text-lg text-gold-200">Letter Reading</p>
           <p>Opens: {session.letter_open_count || 0}</p>

@@ -92,7 +92,16 @@ export type VisitorEventType =
   | 'train_arrived'
   | 'train_exited'
   | 'train_sunset_transition_started'
-  | 'finale_reached';
+  | 'finale_reached'
+  // Special Post-YES Journey (NEVER logs raw keypad codes or message contents!)
+  | 'journey_gate_opened'
+  | 'journey_gate_attempt'
+  | 'journey_gate_unlocked'
+  | 'journey_chapter_viewed'
+  | 'journey_star_revealed'
+  | 'journey_message_sent'
+  | 'journey_gift_opened'
+  | 'journey_completed';
 
 export interface JourneyStep {
   kind: 'frame' | 'replay' | 'stop';

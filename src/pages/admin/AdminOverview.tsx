@@ -18,6 +18,7 @@ import type { DashboardStats } from '../../types/cms';
 type AdminTab =
   | 'overview'
   | 'analytics'
+  | 'special_journey'
   | 'train'
   | 'texts'
   | 'gallery'

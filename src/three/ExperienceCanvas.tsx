@@ -353,7 +353,7 @@ const SceneDirector: React.FC<DirectorProps> = ({
       millyRotTarget.current = -0.08;
       setMarkAnim('idle');
       setMillyAnim('idle');
-    } else if (scene === 'yes') {
+    } else if (scene === 'yes' || scene === 'special_journey') {
       setMarkAnim('celebrate');
       setMillyAnim('happy');
     } else if (scene === 'letter') {
@@ -699,7 +699,7 @@ const SceneDirector: React.FC<DirectorProps> = ({
       camLookTarget.current.set(0, 2.02, metrics.stageScreenZ);
     }
 
-    if (scene === 'yes') {
+    if (scene === 'yes' || scene === 'special_journey') {
       const standZ = metrics.stageScreenZ - 4.0;
       camPosTarget.current.set(0, 2.1, standZ - 2.6);
       camLookTarget.current.set(0, 2.25, metrics.stageScreenZ);

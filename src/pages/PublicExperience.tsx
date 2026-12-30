@@ -5,9 +5,11 @@ import { audioEngine } from '../lib/audioEngine';
 import { analyticsTracker } from '../lib/analyticsTracker';
 import { loadExperienceBundle } from '../lib/repository';
 import { loadExpansionBundle } from '../lib/expansionRepository';
+import { loadSpecialJourneyBundle } from '../lib/specialJourneyRepository';
 import { useOrientation } from '../lib/useOrientation';
 import type { ExperienceBundle, GalleryPhoto, SceneId } from '../types/cms';
 import type { ExpansionBundle } from '../types/expansion';
+import type { SpecialJourneyBundle } from '../types/specialJourney';
 import { ExperienceCanvas } from '../three/ExperienceCanvas';
 import { preloadSuppliedBouquet } from '../three/Bouquet3D';
 import { RotateOverlay } from '../components/RotateOverlay';
@@ -16,6 +18,7 @@ import { AudioControl } from '../components/AudioControl';
 import { SceneHUD } from '../components/SceneHUD';
 import { WalkControls, type WalkInput } from '../components/WalkControls';
 import { PinVaultModal } from '../components/PinVaultModal';
+import { SpecialJourneyExperience } from '../components/SpecialJourneyExperience';
 import {
   getSecretFrameIndex,
   MIN_PICTURE_FRAMES,
@@ -61,6 +64,7 @@ export const PublicExperience: React.FC<PublicExperienceProps> = ({ draftPreview
   const orientation = useOrientation();
   const [bundle, setBundle] = useState<ExperienceBundle | null>(null);
   const [expansion, setExpansion] = useState<ExpansionBundle | null>(null);
+  const [specialJourney, setSpecialJourney] = useState<SpecialJourneyBundle | null>(null);
   const [scene, setScene] = useState<SceneId>('opening');
   const [loadProgress, setLoadProgress] = useState(14);
   const [modelProgress, setModelProgress] = useState<{ mark: number; milly: number }>({
@@ -121,6 +125,11 @@ export const PublicExperience: React.FC<PublicExperienceProps> = ({ draftPreview
         if (active) setExpansion(exp);
       })
       .catch(() => {});
+    loadSpecialJourneyBundle()
+      .then((sj) => {
+        if (active) setSpecialJourney(sj);
+      })
+      .catch(() => {});
 
     const refreshBundle = () => {
       loadExperienceBundle(draftPreview).then((data) => {
@@ -130,6 +139,11 @@ export const PublicExperience: React.FC<PublicExperienceProps> = ({ draftPreview
           audioEngine.configureFromBundle(data);
         }
       });
+      loadSpecialJourneyBundle()
+        .then((sj) => {
+          if (active) setSpecialJourney(sj);
+        })
+        .catch(() => {});
     };
 
     const onStorage = (ev: StorageEvent) => {
@@ -240,7 +254,7 @@ export const PublicExperience: React.FC<PublicExperienceProps> = ({ draftPreview
     analyticsTracker.trackFrameOpen(focusedFrameIndex + 1, title, isLockedFrame);
   }, [focusedFrameIndex, bundle, secretUnlocked]);
 
-  // Auto-advance timers for Bouquet -> Gallery and YES -> Letter
+  // Auto-advance timers for Bouquet -> Gallery and YES -> Special Journey (or Letter if disabled)
   useEffect(() => {
     clearTimers();
     if (scene === 'bouquet') {
@@ -248,10 +262,13 @@ export const PublicExperience: React.FC<PublicExperienceProps> = ({ draftPreview
       timersRef.current.push(window.setTimeout(() => setScene('gallery'), 11500));
     } else if (scene === 'yes') {
       timersRef.current.push(window.setTimeout(() => audioEngine.playSfx('hearts'), 650));
-      timersRef.current.push(window.setTimeout(() => setScene('letter'), 4800));
+      const goSpecial = specialJourney?.config.enabled !== false;
+      timersRef.current.push(
+        window.setTimeout(() => setScene(goSpecial ? 'special_journey' : 'letter'), 4200)
+      );
     }
     return clearTimers;
-  }, [scene]);
+  }, [scene, specialJourney?.config.enabled]);
 
   const handleStartExperience = useCallback(() => {
     audioEngine.unlock();
@@ -282,7 +299,10 @@ export const PublicExperience: React.FC<PublicExperienceProps> = ({ draftPreview
       if (prev === 'bouquet') return 'gallery';
       if (prev === 'gallery') return 'pink_carpet';
       if (prev === 'pink_carpet') return 'yes';
-      if (prev === 'yes') return 'letter';
+      if (prev === 'yes') {
+        return specialJourney?.config.enabled !== false ? 'special_journey' : 'letter';
+      }
+      if (prev === 'special_journey') return 'letter';
       if (prev === 'letter') {
         if (!bundle?.settings.final_scene_enabled) return 'letter';
         // Admin-controlled Train toggle: if disabled, jump straight to sunset finale!
@@ -501,6 +521,7 @@ export const PublicExperience: React.FC<PublicExperienceProps> = ({ draftPreview
           {bundle.settings.skip_enabled &&
             scene !== 'pink_carpet' &&
             scene !== 'yes' &&
+            scene !== 'special_journey' &&
             scene !== 'letter' &&
             scene !== 'train_station' && (
               <button
@@ -578,6 +599,20 @@ export const PublicExperience: React.FC<PublicExperienceProps> = ({ draftPreview
         }}
         onClose={() => setShowPinVault(false)}
       />
+
+      {/* Special Post-YES Interactive Journey (Keypad -> Counter -> Heart Stars -> Timeline -> Messages -> Gift -> Letter) */}
+      {scene === 'special_journey' && specialJourney && (
+        <SpecialJourneyExperience
+          config={specialJourney.config}
+          initialMessages={specialJourney.messages}
+          onMessageAdded={(msg) =>
+            setSpecialJourney((prev) =>
+              prev ? { ...prev, messages: [...prev.messages, msg] } : prev
+            )
+          }
+          onComplete={() => setScene('letter')}
+        />
+      )}
 
       {/* Scene Overlays & Interactive Storytelling */}
       {bundle && (

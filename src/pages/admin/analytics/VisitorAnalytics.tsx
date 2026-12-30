@@ -54,15 +54,17 @@ import { SessionDetailView } from './SessionDetailView';
 import {
   AdminAuditLogPanel,
   LetterAnalyticsPanel,
+  SpecialJourneyAnalyticsPanel,
   TrainAnalyticsPanel,
 } from './ExpansionAnalyticsPanels';
-import { BookOpen, ShieldCheck, TrainFront } from 'lucide-react';
+import { BookOpen, Heart, ShieldCheck, TrainFront } from 'lucide-react';
 
 type AnalyticsSubTab =
   | 'overview'
   | 'logs'
   | 'timeline'
   | 'frames'
+  | 'special_journey'
   | 'letter'
   | 'train'
   | 'security'
@@ -81,6 +83,7 @@ const SUB_TABS: { id: AnalyticsSubTab; label: string; icon: React.FC<{ className
   { id: 'logs', label: 'Visitor Logs', icon: Users },
   { id: 'timeline', label: 'Activity Timeline', icon: Activity },
   { id: 'frames', label: 'Frame Analytics', icon: Eye },
+  { id: 'special_journey', label: 'Special Journey', icon: Heart },
   { id: 'letter', label: 'Letter Reading', icon: BookOpen },
   { id: 'train', label: 'Last Train', icon: TrainFront },
   { id: 'security', label: 'Frame 16 Security', icon: Shield },
@@ -625,8 +628,8 @@ export const VisitorAnalytics: React.FC<VisitorAnalyticsProps> = ({ onNotify }) 
               type="button"
               onClick={() => setDatePreset(id)}
               className={`rounded-xl border px-3 py-1.5 text-xs font-medium transition ${datePreset === id
-                  ? 'border-gold-300 bg-gold-400 text-burgundy-950'
-                  : 'border-gold-400/25 bg-burgundy-900 text-cream-200 hover:border-gold-300/60'
+                ? 'border-gold-300 bg-gold-400 text-burgundy-950'
+                : 'border-gold-400/25 bg-burgundy-900 text-cream-200 hover:border-gold-300/60'
                 }`}
             >
               {label}
@@ -677,8 +680,8 @@ export const VisitorAnalytics: React.FC<VisitorAnalyticsProps> = ({ onNotify }) 
               type="button"
               onClick={() => setSubTab(tab.id)}
               className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-medium transition ${active
-                  ? 'border-gold-300/70 bg-gold-400/20 text-gold-100'
-                  : 'border-gold-400/15 bg-burgundy-900/60 text-cream-200/75 hover:border-gold-400/40 hover:text-cream-50'
+                ? 'border-gold-300/70 bg-gold-400/20 text-gold-100'
+                : 'border-gold-400/15 bg-burgundy-900/60 text-cream-200/75 hover:border-gold-400/40 hover:text-cream-50'
                 }`}
             >
               <Icon className="h-3.5 w-3.5" />
@@ -1113,12 +1116,12 @@ export const VisitorAnalytics: React.FC<VisitorAnalyticsProps> = ({ onNotify }) 
                             <td className="p-3">
                               <span
                                 className={`rounded-full px-2 py-0.5 text-[10px] font-medium ${effStatus === 'Completed'
-                                    ? 'bg-emerald-500/15 text-emerald-200'
-                                    : effStatus === 'Active'
-                                      ? 'bg-sky-500/15 text-sky-200'
-                                      : effStatus === 'Interrupted'
-                                        ? 'bg-amber-500/15 text-amber-200'
-                                        : 'bg-rose-500/15 text-rose-200'
+                                  ? 'bg-emerald-500/15 text-emerald-200'
+                                  : effStatus === 'Active'
+                                    ? 'bg-sky-500/15 text-sky-200'
+                                    : effStatus === 'Interrupted'
+                                      ? 'bg-amber-500/15 text-amber-200'
+                                      : 'bg-rose-500/15 text-rose-200'
                                   }`}
                               >
                                 {effStatus}
@@ -1338,6 +1341,9 @@ export const VisitorAnalytics: React.FC<VisitorAnalyticsProps> = ({ onNotify }) 
           )}
 
           {/* ================= EXPANSION ANALYTICS SUBSECTIONS ================= */}
+          {subTab === 'special_journey' && (
+            <SpecialJourneyAnalyticsPanel events={dataset.events} />
+          )}
           {subTab === 'letter' && (
             <LetterAnalyticsPanel
               sessions={dateFilteredSessions}

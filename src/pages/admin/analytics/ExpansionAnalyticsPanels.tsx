@@ -223,6 +223,36 @@ export const TrainAnalyticsPanel: React.FC<{ sessions: VisitorSession[] }> = ({ 
   );
 };
 
+export const SpecialJourneyAnalyticsPanel: React.FC<{
+  events: { event_type: string; session_id: string; metadata: Record<string, unknown> }[];
+}> = ({ events }) => {
+  const gateUnlocks = new Set(events.filter((e) => e.event_type === 'journey_gate_unlocked').map((e) => e.session_id)).size;
+  const gateAttempts = events.filter((e) => e.event_type === 'journey_gate_attempt').length;
+  const gateWrong = events.filter((e) => e.event_type === 'journey_gate_attempt' && e.metadata?.is_correct === false).length;
+  const starsRevealed = events.filter((e) => e.event_type === 'journey_star_revealed').length;
+  const messagesSent = events.filter((e) => e.event_type === 'journey_message_sent').length;
+  const giftsOpened = new Set(events.filter((e) => e.event_type === 'journey_gift_opened').map((e) => e.session_id)).size;
+  const completions = new Set(events.filter((e) => e.event_type === 'journey_completed').map((e) => e.session_id)).size;
+
+  return (
+    <div className="space-y-4">
+      <div className="flex items-center gap-2">
+        <BookOpen className="h-5 w-5 text-gold-300" />
+        <h3 className="font-display text-2xl text-gold-200">Special Post-YES Journey Analytics</h3>
+      </div>
+      <p className="text-xs text-cream-300/65">
+        Privacy guarantee: raw keypad inputs and message bodies are never stored in analytics logs.
+      </p>
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+        <StatCard label="Keypad Unlocked" value={gateUnlocks} sub={`${gateAttempts} attempt(s), ${gateWrong} wrong`} />
+        <StatCard label="Stars Revealed" value={starsRevealed} />
+        <StatCard label="Messages Sent" value={messagesSent} />
+        <StatCard label="Gifts Opened" value={giftsOpened} sub={`${completions} completed full journey`} />
+      </div>
+    </div>
+  );
+};
+
 export const AdminAuditLogPanel: React.FC = () => {
   const [logs, setLogs] = useState<AdminAuditLog[]>([]);
   useEffect(() => {

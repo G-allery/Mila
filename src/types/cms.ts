@@ -4,6 +4,7 @@ export type SceneId =
   | 'gallery'
   | 'pink_carpet'
   | 'yes'
+  | 'special_journey'
   | 'letter'
   | 'hub'
   | 'cinema'
@@ -17,6 +18,7 @@ export const SCENE_ORDER: SceneId[] = [
   'gallery',
   'pink_carpet',
   'yes',
+  'special_journey',
   'letter',
   'hub',
   'cinema',
