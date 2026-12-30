@@ -147,6 +147,8 @@ const SceneDirector: React.FC<DirectorProps> = ({
     }
 
     const onPointerDown = (e: PointerEvent) => {
+      // Strictly ignore any touch/click originating on the bottom joystick!
+      if ((e.target as HTMLElement | null)?.closest?.('[data-joystick-pad="true"]')) return;
       if (e.pointerType === 'touch') {
         touchMapRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
         if (touchMapRef.current.size === 2) {

@@ -18,7 +18,6 @@ export const WalkControls: React.FC<WalkControlsProps> = ({ active, progressPct,
   const padRef = useRef<HTMLDivElement | null>(null);
   const knobElRef = useRef<HTMLDivElement | null>(null);
   const pointerIdRef = useRef<number | null>(null);
-  const keysRef = useRef<Set<string>>(new Set());
 
   const MAX_RADIUS = 34;
 
@@ -28,55 +27,25 @@ export const WalkControls: React.FC<WalkControlsProps> = ({ active, progressPct,
     }
   }, []);
 
-  const syncKeyboard = useCallback(() => {
-    const keys = keysRef.current;
-    let x = 0;
-    let y = 0;
-    if (keys.has('w') || keys.has('arrowup')) y += 1;
-    if (keys.has('s') || keys.has('arrowdown')) y -= 1;
-    if (keys.has('a') || keys.has('arrowleft')) x -= 1;
-    if (keys.has('d') || keys.has('arrowright')) x += 1;
-    if (x !== 0 && y !== 0) {
-      const len = Math.hypot(x, y);
-      x /= len;
-      y /= len;
-    }
-    if (pointerIdRef.current === null) {
-      inputRef.current.x = x;
-      inputRef.current.y = y;
-    }
-  }, [inputRef]);
+  const resetJoystick = useCallback(() => {
+    pointerIdRef.current = null;
+    setKnobTransform(0, 0);
+    inputRef.current.x = 0;
+    inputRef.current.y = 0;
+  }, [inputRef, setKnobTransform]);
 
+  // ONLY the bottom-right joystick moves the character — canvas touch/grab ONLY rotates the camera!
   useEffect(() => {
-    if (!active) {
-      inputRef.current.x = 0;
-      inputRef.current.y = 0;
-      setKnobTransform(0, 0);
-      keysRef.current.clear();
-      return;
-    }
-    const onKeyDown = (e: KeyboardEvent) => {
-      const k = e.key.toLowerCase();
-      if (['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'].includes(k)) {
-        e.preventDefault();
-        keysRef.current.add(k);
-        syncKeyboard();
-      }
-    };
-    const onKeyUp = (e: KeyboardEvent) => {
-      const k = e.key.toLowerCase();
-      keysRef.current.delete(k);
-      syncKeyboard();
-    };
-    window.addEventListener('keydown', onKeyDown, { passive: false });
-    window.addEventListener('keyup', onKeyUp);
+    resetJoystick();
+    if (!active) return;
+    window.addEventListener('blur', resetJoystick);
+    document.addEventListener('visibilitychange', resetJoystick);
     return () => {
-      window.removeEventListener('keydown', onKeyDown);
-      window.removeEventListener('keyup', onKeyUp);
-      inputRef.current.x = 0;
-      inputRef.current.y = 0;
+      window.removeEventListener('blur', resetJoystick);
+      document.removeEventListener('visibilitychange', resetJoystick);
+      resetJoystick();
     };
-  }, [active, inputRef, syncKeyboard]);
+  }, [active, resetJoystick]);
 
   const updateFromPointer = (clientX: number, clientY: number) => {
     const pad = padRef.current;
@@ -114,16 +83,18 @@ export const WalkControls: React.FC<WalkControlsProps> = ({ active, progressPct,
           />
         </div>
         <span className="hidden text-[10px] text-cream-200/70 [@media(pointer:fine)]:inline">
-          Move mouse to look • Scroll to zoom • Click any frame
+          Drag to look around • Scroll to zoom • Use joystick to walk
         </span>
       </div>
 
-      {/* Touch Virtual Joystick (bottom-RIGHT for right-thumb comfort, stops propagation to canvas look!) */}
-      <div className="pointer-events-auto flex flex-col items-center gap-1">
+      {/* Touch/Mouse Virtual Joystick — the ONLY control that moves Milly! */}
+      <div className="pointer-events-auto flex flex-col items-center gap-1" data-joystick-pad="true">
         <div
           ref={padRef}
+          data-joystick-pad="true"
           onPointerDown={(e) => {
             e.stopPropagation();
+            if (pointerIdRef.current !== null) return;
             pointerIdRef.current = e.pointerId;
             e.currentTarget.setPointerCapture(e.pointerId);
             updateFromPointer(e.clientX, e.clientY);
@@ -136,17 +107,13 @@ export const WalkControls: React.FC<WalkControlsProps> = ({ active, progressPct,
           onPointerUp={(e) => {
             e.stopPropagation();
             if (pointerIdRef.current !== e.pointerId) return;
-            pointerIdRef.current = null;
-            setKnobTransform(0, 0);
-            syncKeyboard();
+            resetJoystick();
           }}
           onPointerCancel={(e) => {
             e.stopPropagation();
-            pointerIdRef.current = null;
-            setKnobTransform(0, 0);
-            syncKeyboard();
+            resetJoystick();
           }}
-          className="relative flex h-20 w-20 touch-none items-center justify-center rounded-full border border-gold-400/45 bg-burgundy-950/55 shadow-luxury backdrop-blur-md sm:h-24 sm:w-24"
+          className="relative flex h-20 w-20 touch-none items-center justify-center rounded-full border border-gold-400/45 bg-burgundy-950/55 shadow-luxury sm:h-24 sm:w-24"
           aria-label="Move Milly joystick"
         >
           <span className="absolute top-1.5 h-1.5 w-1.5 rounded-full bg-gold-300/60" />
@@ -159,8 +126,8 @@ export const WalkControls: React.FC<WalkControlsProps> = ({ active, progressPct,
             className="h-9 w-9 rounded-full border border-gold-200/80 bg-gradient-to-b from-gold-300/90 to-gold-500/85 shadow-gold will-change-transform sm:h-11 sm:w-11"
           />
         </div>
-        <span className="hidden rounded-full border border-gold-400/25 bg-burgundy-950/65 px-2.5 py-0.5 text-[10px] font-medium tracking-wider text-gold-200/85 backdrop-blur-sm [@media(pointer:fine)]:inline">
-          WASD / Arrows
+        <span className="hidden rounded-full border border-gold-400/25 bg-burgundy-950/65 px-2.5 py-0.5 text-[10px] font-medium tracking-wider text-gold-200/85 [@media(pointer:fine)]:inline">
+          Move
         </span>
       </div>
     </div>
