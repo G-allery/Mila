@@ -1,4 +1,5 @@
 import {
+  DEFAULT_CHAT_THREADS,
   DEFAULT_SPECIAL_JOURNEY_CONFIG,
   type JourneyMessage,
   type SpecialJourneyBundle,
@@ -28,7 +29,15 @@ function readLocalConfig(): SpecialJourneyConfig {
   try {
     const raw = localStorage.getItem(LOCAL_CONFIG_KEY);
     if (!raw) return DEFAULT_SPECIAL_JOURNEY_CONFIG();
-    return { ...DEFAULT_SPECIAL_JOURNEY_CONFIG(), ...JSON.parse(raw) };
+    const parsed = JSON.parse(raw);
+    return {
+      ...DEFAULT_SPECIAL_JOURNEY_CONFIG(),
+      ...parsed,
+      chat_threads:
+        Array.isArray(parsed.chat_threads) && parsed.chat_threads.length > 0
+          ? parsed.chat_threads
+          : DEFAULT_CHAT_THREADS(),
+    };
   } catch {
     return DEFAULT_SPECIAL_JOURNEY_CONFIG();
   }
@@ -42,12 +51,23 @@ function writeLocalConfig(cfg: SpecialJourneyConfig) {
   }
 }
 
+function normalizeMessage(raw: Partial<JourneyMessage>): JourneyMessage {
+  return {
+    id: raw.id || uid(),
+    chat_id: raw.chat_id || 'general',
+    sender_side: raw.sender_side === 'one' ? 'one' : 'two',
+    sender_name: raw.sender_name || (raw.sender_side === 'one' ? 'Mark' : 'Milly'),
+    body: raw.body || '',
+    created_at: raw.created_at || new Date().toISOString(),
+  };
+}
+
 function readLocalMessages(): JourneyMessage[] {
   try {
     const raw = localStorage.getItem(LOCAL_MESSAGES_KEY);
     if (!raw) return [];
     const arr = JSON.parse(raw);
-    return Array.isArray(arr) ? arr : [];
+    return Array.isArray(arr) ? arr.map(normalizeMessage) : [];
   } catch {
     return [];
   }
@@ -74,18 +94,22 @@ export async function loadSpecialJourneyBundle(): Promise<SpecialJourneyBundle> 
         ? {
             ...DEFAULT_SPECIAL_JOURNEY_CONFIG(),
             ...cfgRes.data,
-            star_reasons: Array.isArray(cfgRes.data.star_reasons)
+            star_reasons: Array.isArray(cfgRes.data.star_reasons) && cfgRes.data.star_reasons.length > 0
               ? cfgRes.data.star_reasons
               : DEFAULT_SPECIAL_JOURNEY_CONFIG().star_reasons,
-            timeline_events: Array.isArray(cfgRes.data.timeline_events)
+            timeline_events: Array.isArray(cfgRes.data.timeline_events) && cfgRes.data.timeline_events.length > 0
               ? cfgRes.data.timeline_events
               : DEFAULT_SPECIAL_JOURNEY_CONFIG().timeline_events,
+            chat_threads:
+              Array.isArray(cfgRes.data.chat_threads) && cfgRes.data.chat_threads.length > 0
+                ? cfgRes.data.chat_threads
+                : DEFAULT_CHAT_THREADS(),
           }
         : readLocalConfig();
 
       const messages: JourneyMessage[] =
         !msgRes.error && Array.isArray(msgRes.data)
-          ? (msgRes.data as JourneyMessage[])
+          ? msgRes.data.map((m) => normalizeMessage(m as Partial<JourneyMessage>))
           : readLocalMessages();
 
       if (mergedCfg.gift_photo_path?.startsWith('local:')) {
@@ -114,6 +138,7 @@ export async function saveSpecialJourneyConfig(
     ...cfg,
     id: 'default',
     gate_code: cfg.gate_code.replace(/\D/g, '').slice(0, 10) || '582024',
+    chat_threads: cfg.chat_threads.length > 0 ? cfg.chat_threads : DEFAULT_CHAT_THREADS(),
     updated_at: new Date().toISOString(),
   };
 
@@ -121,11 +146,10 @@ export async function saveSpecialJourneyConfig(
   if (supabase) {
     const { error } = await supabase.from('special_journey_config').upsert(next, { onConflict: 'id' });
     if (error) {
-      // Still save locally so Mark never loses edits if SQL migration hasn't been executed yet
       writeLocalConfig(next);
       notifyPublicUpdate();
       throw new Error(
-        `Saved locally, but Supabase returned: ${error.message}. Run supabase/special_journey_migration.sql in Supabase SQL Editor.`
+        `Saved locally, but Supabase returned: ${error.message}. Re-run supabase/special_journey_migration.sql in Supabase SQL Editor.`
       );
     }
   }
@@ -136,6 +160,7 @@ export async function saveSpecialJourneyConfig(
 }
 
 export async function addJourneyMessage(input: {
+  chat_id: string;
   sender_side: 'one' | 'two';
   sender_name: string;
   body: string;
@@ -144,15 +169,36 @@ export async function addJourneyMessage(input: {
   if (!trimmed) throw new Error('Message cannot be empty.');
   const msg: JourneyMessage = {
     id: uid(),
+    chat_id: input.chat_id || 'general',
     sender_side: input.sender_side,
-    sender_name: input.sender_name.trim().slice(0, 40) || (input.sender_side === 'one' ? 'Mark' : 'Milly'),
+    sender_name:
+      input.sender_name.trim().slice(0, 40) || (input.sender_side === 'one' ? 'Mark' : 'Milly'),
     body: trimmed,
     created_at: new Date().toISOString(),
   };
 
   const supabase = getSupabase();
   if (supabase) {
-    const { data, error } = await supabase
+    // Try inserting with chat_id first; fall back cleanly if older schema lacks chat_id column
+    const first = await supabase
+      .from('journey_messages')
+      .insert({
+        id: msg.id,
+        chat_id: msg.chat_id,
+        sender_side: msg.sender_side,
+        sender_name: msg.sender_name,
+        body: msg.body,
+      })
+      .select('*')
+      .single();
+
+    if (!first.error && first.data) {
+      const saved = normalizeMessage(first.data as Partial<JourneyMessage>);
+      writeLocalMessages([...readLocalMessages().filter((m) => m.id !== saved.id), saved]);
+      return saved;
+    }
+
+    const fallback = await supabase
       .from('journey_messages')
       .insert({
         id: msg.id,
@@ -162,8 +208,8 @@ export async function addJourneyMessage(input: {
       })
       .select('*')
       .single();
-    if (!error && data) {
-      const saved = data as JourneyMessage;
+    if (!fallback.error && fallback.data) {
+      const saved = normalizeMessage({ ...(fallback.data as Partial<JourneyMessage>), chat_id: msg.chat_id });
       writeLocalMessages([...readLocalMessages().filter((m) => m.id !== saved.id), saved]);
       return saved;
     }
@@ -203,7 +249,6 @@ export async function uploadGiftPhoto(
     }
   }
 
-  // Local IndexedDB fallback
   if (oldPath?.startsWith('local:')) {
     await deleteLocalBlob(oldPath).catch(() => {});
   }

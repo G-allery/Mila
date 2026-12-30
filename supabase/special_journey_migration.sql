@@ -30,6 +30,7 @@ create table if not exists public.special_journey_config (
   messages_subtitle text not null default 'سيبيلي رسالة هنا تفضل ذكرى بيننا 💌',
   sender_one_name text not null default 'Mark',
   sender_two_name text not null default 'Milly',
+  chat_threads jsonb not null default '[]'::jsonb,
   gift_title text not null default 'مفاجأة صغيرة',
   gift_subtitle text not null default 'اضغطي على الهدية عشان تفتحيها 🎁',
   gift_photo_url text,
@@ -41,11 +42,20 @@ create table if not exists public.special_journey_config (
 
 create table if not exists public.journey_messages (
   id text primary key,
+  chat_id text not null default 'general',
   sender_side text not null check (sender_side in ('one', 'two')),
   sender_name text not null,
   body text not null,
   created_at timestamptz not null default now()
 );
+
+-- Safe upgrade if tables already existed before multi-chat support
+alter table public.special_journey_config
+  add column if not exists chat_threads jsonb not null default '[]'::jsonb;
+alter table public.journey_messages
+  add column if not exists chat_id text not null default 'general';
+
+create index if not exists idx_journey_messages_chat on public.journey_messages (chat_id, created_at asc);
 
 create index if not exists idx_journey_messages_created on public.journey_messages (created_at asc);
 

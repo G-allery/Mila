@@ -31,12 +31,18 @@ export const SpecialJourneyManager: React.FC<SpecialJourneyManagerProps> = ({ on
   const [saving, setSaving] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [newSenderSide, setNewSenderSide] = useState<'one' | 'two'>('one');
+  const [selectedChatId, setSelectedChatId] = useState<string>('general');
   const [newMsgBody, setNewMsgBody] = useState('');
 
   const reload = useCallback(async () => {
     const bundle = await loadSpecialJourneyBundle();
     setConfig(bundle.config);
     setMessages(bundle.messages);
+    setSelectedChatId((prev) =>
+      bundle.config.chat_threads.some((c) => c.id === prev)
+        ? prev
+        : bundle.config.chat_threads[0]?.id || 'general'
+    );
   }, []);
 
   useEffect(() => {
@@ -78,6 +84,7 @@ export const SpecialJourneyManager: React.FC<SpecialJourneyManagerProps> = ({ on
     if (!config || !newMsgBody.trim()) return;
     try {
       const saved = await addJourneyMessage({
+        chat_id: selectedChatId || config.chat_threads[0]?.id || 'general',
         sender_side: newSenderSide,
         sender_name: newSenderSide === 'one' ? config.sender_one_name : config.sender_two_name,
         body: newMsgBody,
@@ -252,6 +259,10 @@ export const SpecialJourneyManager: React.FC<SpecialJourneyManagerProps> = ({ on
             className="rounded-xl border border-gold-400/30 bg-burgundy-950 px-3 py-2 text-cream-100"
           />
         </div>
+        <p className="text-[11px] text-gold-200/80">
+          Tip: <strong>12 reasons</strong> forms the sharpest, most symmetrical heart constellation!
+          (Currently: {config.star_reasons.length})
+        </p>
         <div className="space-y-2">
           {config.star_reasons.map((r, i) => (
             <div key={r.id} className="flex items-center gap-2">
@@ -381,12 +392,32 @@ export const SpecialJourneyManager: React.FC<SpecialJourneyManagerProps> = ({ on
         </div>
       </section>
 
-      {/* 5. Interactive Messages */}
+      {/* 5. Multiple Separate Chats & Messages */}
       <section className="space-y-3 rounded-2xl border border-gold-400/25 bg-burgundy-900/75 p-5 text-xs">
-        <div className="flex items-center gap-2 text-gold-200">
-          <MessageCircle className="h-4 w-4" />
-          <h3 className="font-display text-xl">5. Messages Chat Bubbles</h3>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2 text-gold-200">
+            <MessageCircle className="h-4 w-4" />
+            <h3 className="font-display text-xl">5. Separate Chats &amp; Messages</h3>
+          </div>
+          <button
+            type="button"
+            onClick={() => {
+              const id = uid('chat');
+              setConfig({
+                ...config,
+                chat_threads: [
+                  ...config.chat_threads,
+                  { id, title: 'شات جديد', subtitle: '' },
+                ],
+              });
+              setSelectedChatId(id);
+            }}
+            className="inline-flex items-center gap-1 rounded-xl border border-gold-400/40 px-3 py-1.5 text-gold-200 hover:bg-burgundy-800"
+          >
+            <Plus className="h-3.5 w-3.5" /> Add Chat
+          </button>
         </div>
+
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <label className="space-y-1">
             <span className="text-cream-300/75">Name 1</span>
@@ -408,8 +439,77 @@ export const SpecialJourneyManager: React.FC<SpecialJourneyManagerProps> = ({ on
           </label>
         </div>
 
-        {/* Add message composer */}
-        <div className="flex flex-wrap items-center gap-2 pt-1">
+        {/* Chat threads editor */}
+        <div className="space-y-2">
+          {config.chat_threads.map((ch, i) => {
+            const selected = selectedChatId === ch.id;
+            const count = messages.filter((m) => (m.chat_id || 'general') === ch.id).length;
+            return (
+              <div
+                key={ch.id}
+                className={`grid grid-cols-1 gap-2 rounded-xl border p-2.5 sm:grid-cols-[1fr_1fr_auto] ${
+                  selected ? 'border-gold-300 bg-burgundy-950' : 'border-gold-400/20 bg-burgundy-950/60'
+                }`}
+              >
+                <input
+                  dir="auto"
+                  value={ch.title}
+                  onChange={(e) => {
+                    const next = [...config.chat_threads];
+                    next[i] = { ...ch, title: e.target.value };
+                    setConfig({ ...config, chat_threads: next });
+                  }}
+                  placeholder="Chat title"
+                  className="rounded-lg border border-gold-400/25 bg-burgundy-900 px-2.5 py-1.5 text-cream-100"
+                />
+                <input
+                  dir="auto"
+                  value={ch.subtitle}
+                  onChange={(e) => {
+                    const next = [...config.chat_threads];
+                    next[i] = { ...ch, subtitle: e.target.value };
+                    setConfig({ ...config, chat_threads: next });
+                  }}
+                  placeholder="Short description"
+                  className="rounded-lg border border-gold-400/20 bg-burgundy-900 px-2.5 py-1.5 text-cream-200/80"
+                />
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => setSelectedChatId(ch.id)}
+                    className={`rounded-lg px-2.5 py-1.5 text-[11px] font-medium ${
+                      selected
+                        ? 'bg-gold-400 text-burgundy-950'
+                        : 'border border-gold-400/30 text-gold-200'
+                    }`}
+                  >
+                    Messages ({count})
+                  </button>
+                  {config.chat_threads.length > 1 && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setConfig({
+                          ...config,
+                          chat_threads: config.chat_threads.filter((x) => x.id !== ch.id),
+                        })
+                      }
+                      className="rounded-lg border border-rose-400/35 p-1.5 text-rose-200"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+                  )}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+
+        {/* Add message composer for the currently selected chat */}
+        <div className="flex flex-wrap items-center gap-2 pt-2">
+          <span className="text-gold-200/85">
+            Adding to: <strong>{config.chat_threads.find((c) => c.id === selectedChatId)?.title || 'Chat'}</strong>
+          </span>
           <select
             value={newSenderSide}
             onChange={(e) => setNewSenderSide(e.target.value as 'one' | 'two')}
@@ -422,7 +522,7 @@ export const SpecialJourneyManager: React.FC<SpecialJourneyManagerProps> = ({ on
             dir="auto"
             value={newMsgBody}
             onChange={(e) => setNewMsgBody(e.target.value)}
-            placeholder="Write a starter message..."
+            placeholder="Write a message into this chat..."
             className="flex-1 min-w-[180px] rounded-xl border border-gold-400/30 bg-burgundy-950 px-3 py-2 text-cream-100"
           />
           <button
@@ -435,34 +535,36 @@ export const SpecialJourneyManager: React.FC<SpecialJourneyManagerProps> = ({ on
         </div>
 
         <div className="max-h-56 space-y-1.5 overflow-y-auto pt-1 luxury-scroll">
-          {messages.length === 0 ? (
-            <p className="text-cream-300/60 italic">No messages yet.</p>
+          {messages.filter((m) => (m.chat_id || 'general') === selectedChatId).length === 0 ? (
+            <p className="text-cream-300/60 italic">No messages in this chat yet.</p>
           ) : (
-            messages.map((m) => (
-              <div
-                key={m.id}
-                className="flex items-center justify-between gap-2 rounded-xl border border-gold-400/15 bg-burgundy-950/75 px-3 py-2"
-              >
-                <div className="min-w-0">
-                  <span className="font-semibold text-gold-300">{m.sender_name}: </span>
-                  <span dir="auto" className="text-cream-100 break-words">
-                    {m.body}
-                  </span>
-                </div>
-                <button
-                  type="button"
-                  onClick={() =>
-                    void deleteJourneyMessage(m.id).then(() => {
-                      setMessages((prev) => prev.filter((x) => x.id !== m.id));
-                      onNotify('Deleted message.', 'success');
-                    })
-                  }
-                  className="shrink-0 rounded-lg border border-rose-400/30 p-1.5 text-rose-200 hover:bg-rose-950/50"
+            messages
+              .filter((m) => (m.chat_id || 'general') === selectedChatId)
+              .map((m) => (
+                <div
+                  key={m.id}
+                  className="flex items-center justify-between gap-2 rounded-xl border border-gold-400/15 bg-burgundy-950/75 px-3 py-2"
                 >
-                  <Trash2 className="h-3.5 w-3.5" />
-                </button>
-              </div>
-            ))
+                  <div className="min-w-0">
+                    <span className="font-semibold text-gold-300">{m.sender_name}: </span>
+                    <span dir="auto" className="text-cream-100 break-words">
+                      {m.body}
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      void deleteJourneyMessage(m.id).then(() => {
+                        setMessages((prev) => prev.filter((x) => x.id !== m.id));
+                        onNotify('Deleted message.', 'success');
+                      })
+                    }
+                    className="shrink-0 rounded-lg border border-rose-400/30 p-1.5 text-rose-200 hover:bg-rose-950/50"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              ))
           )}
         </div>
       </section>
