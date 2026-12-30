@@ -201,13 +201,9 @@ export function downloadKeepsakePostcard(opts: KeepsakeOptions) {
   ctx.font = 'italic bold 48px Georgia, serif';
   ctx.fillText('M', W / 2, sealY + 4);
 
-  ctx.fillStyle = 'rgba(242, 222, 160, 0.55)';
-  ctx.font = '500 18px Georgia, serif';
-  ctx.fillText(
-    now.toLocaleDateString(undefined, { year: 'numeric', month: 'long', day: 'numeric' }),
-    W / 2,
-    1376
-  );
+  ctx.fillStyle = 'rgba(242, 222, 160, 0.72)';
+  ctx.font = '500 22px Georgia, serif';
+  ctx.fillText('1/1/2027', W / 2, 1376);
 
   // Trigger download cleanly on mobile & desktop
   const safeYear = opts.year.replace(/[^0-9]/g, '') || '2027';
